@@ -2,23 +2,46 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.3.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors
+## 🔍 Built-in Vulnerability Detectors — 17 implemented
+
+Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
+and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
+Detectors are regex / file-level heuristics, not AST analysis — treat each
+finding as a lead to verify by hand.
 
 | Detector ID | Severity | Pattern Detected |
 |---|---|---|
-| `EBG-001` | **Critical** | `tokenReceived` / ERC-223 callback state mutation or external call without reentrancy lock |
-| `EBG-002` | **High** | Unchecked low-level `.call(...)` / optimistic ERC-20 transfer ignoring boolean return data |
+| `EBG-001` | **Critical** | `tokenReceived` / ERC-223 callback without reentrancy lock |
+| `EBG-002` | **High** | Unchecked low-level `.call(...)` ignoring boolean return data (skipped when the return data is decoded as a bool nearby) |
 | `EBG-003` | **High** | Permissionless `sweepToken` / `unwrapWETH` / `rescueERC20` on contracts holding custodial deposits |
-| `EBG-004` | **Medium** | Hardcoded `POOL_INIT_CODE_HASH` mismatch risk or unvalidated `CREATE2` pool caller |
-| `EBG-005` | **Medium** | `address(0)` recipient in fee/liquidity collection permanently burning ERC-20/ERC-223 balances |
+| `EBG-004` | **Medium** | Hardcoded `POOL_INIT_CODE_HASH` mismatch risk |
+| `EBG-005` | **Medium** | `collect()` / `withdraw(address ...)` whose body never checks the recipient against `address(0)` |
+| `EBG-006` | **High** | `tx.origin` used for authentication (breaks under EIP-7702 delegation) |
+| `EBG-007` | **High** | `ecrecover` without an s-malleability guard (`s <= secp256k1n/2`, `v in {27,28}`) |
+| `EBG-008` | **Medium** | `UUPSUpgradeable` implementation without `_disableInitializers()` |
+| `EBG-009` | **Medium** | Merkle leaf hashed once with `keccak256(abi.encodePacked(account, amount))` — verify double-hashing |
+| `EBG-010` | **High** | Chainlink `latestRoundData` used without checking `updatedAt` |
+| `EBG-011` | **Medium** | `collectProtocol` called with a hardcoded 300k gas cap |
+| `EBG-012` | **Medium** | `DOMAIN_SEPARATOR` cached as immutable without a `block.chainid` recompute |
+| `EBG-013` | **High** | `onFlashLoan` does not verify `initiator == address(this)` |
+| `EBG-014` | **Medium** | Quote wrapper checks `retdata.length >= 32` instead of `== 32` |
+| `EBG-015` | **Medium** | Quote branch keys on `zeroForOne` without `exactInput` (Dex223 F-01 pattern) |
+| `EBG-016` | **Medium** | Loop writes a mapping keyed by an array element without a duplicate guard — later entry silently overwrites (Tari-ootle `parse_blobs` pattern, Nov 2026) |
+| `EBG-017` | **High** | Guard skipped when the destination is the owner/authority — `require(!locked \|\| to == owner)` or `if (to != owner) { require(!locked); }` (Token-2022 CPI-guard #1687 pattern, Nov 2026) |
+
+`RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
+019/021/022/024/025/028/029) as **future work — not implemented, not counted**.
 
 ## 🚀 Quick Start
 
 ```bash
+python evm_guard.py path/to/contracts/
 python evm_guard.py path/to/contracts/ --format markdown
+python evm_guard.py path/to/contracts/ --json
+python3 -m unittest discover -s tests   # run the detector tests
 ```
 
 ## 💳 Sponsorship & Bounty Settlement Rails

@@ -1,26 +1,43 @@
-# Dex223 QuoteSwap & ProtocolFeeCollector Detector Rules (v1.1)
+# evm-bounty-guard detector rules (v1.3.0)
 
-- **EVM-006 (`dex223-quoteswap-exact-out-inversion`):** Detects assembly `revert(ptr, 32)` quote blocks that branch on `if (zeroForOne)` instead of `if (zeroForOne == exactInput)`.
-- **EVM-007 (`dex223-quoteswap-retdata-length`):** Detects `delegatecall` quote wrappers checking `retdata.length >= 32` instead of `retdata.length == 32`.
-- **EVM-008 (`protocol-fee-collector-gas-cap`):** Detects hardcoded `collectProtocol{gas: 300_000}` calls on pools that trigger lazy `CREATE2` token wrapper deployment.
-- **EVM-009 (`erc4626-share-inflation`):** Detects `totalAssets()` / `convertToShares()` vault formulas without virtual share/asset offsets.
-- **EVM-010 (`eip1153-transient-guard`):** Audits `tload`/`tstore` reentrancy locks across delegatecall boundaries.
-- **EVM-011 (`uni-v4-hook-delta`):** Verifies `beforeSwap`/`afterSwap` hook return deltas cannot leave unsettled currency balances.
-- **EVM-012 (`eip7702-delegation-guard`):** Detects `tx.origin == msg.sender` checks that break under EIP-7702 delegated EOAs.
-- **EVM-013 (`view-reentrancy-oracle`):** Flags `get_virtual_price()` and pool invariant reads during unguarded ETH/ERC-223 callbacks.
-- **EVM-014 (`permit2-witness-validation`):** Verifies `permitWitnessTransferFrom` binds `msg.sender` and target recipient in the EIP-712 witness struct.
-- **EVM-015 (`merkle-double-hash-leaf`):** Flags `keccak256(abi.encodePacked(account, amount))` leaves without double hashing (`keccak256(bytes.concat(keccak256(...)))`).
-- **EVM-016 (`l2-sequencer-grace-period`):** Ensures Base/Arbitrum/Optimism Chainlink price reads check sequencer uptime and `GRACE_PERIOD_TIME`.
-- **EVM-017 (`chainlink-stale-round`):** Checks `updatedAt != 0 && block.timestamp - updatedAt <= maxDelay && answer > minAnswer`.
-- **EVM-018 (`safe-mint-reentrancy`):** Detects state updates placed after `_safeMint` or `_safeTransferFrom` receiver hooks.
-- **EVM-019 (`diamond-slot-collision`):** Verifies `keccak256("...") - 1` namespace slots across EIP-2535 facets.
-- **EVM-020 (`eip712-cached-chainid`):** Flags immutable `DOMAIN_SEPARATOR` caches that do not recompute when `block.chainid` changes on hard forks.
-- **EVM-021 (`fot-balance-delta`):** Detects `transferFrom(sender, address(this), amount)` calls that credit `amount` without measuring `balanceAfter - balanceBefore`.
-- **EVM-022 (`self-transfer-guard`):** Detects custom `transfer(to, amount)` implementations that load cached `fromBalance` and `toBalance` before writing when `from == to`.
-- **EVM-023 (`uups-impl-initializer`):** Verifies `_disableInitializers()` is called in the constructor of every `UUPSUpgradeable` implementation.
-- **EVM-024 (`aa-paymaster-postop`):** Audits `validatePaymasterUserOp` and `postOp` gas limits under ERC-4337.
-- **EVM-025 (`eip1967-beacon-slot`):** Verifies EIP-1967 beacon and admin storage slot constants.
-- **EVM-026 (`erc3156-flash-initiator`):** Ensures `onFlashLoan` verifies both `msg.sender == pool` and `initiator == address(this)`.
-- **EVM-027 (`ecdsa-s-malleability`):** Flags raw `ecrecover` calls that do not enforce `uint256(s) <= SECP256K1_N / 2` and `v in {27, 28}`.
-- **EVM-028 (`multicall-msgvalue-loop`):** Detects `delegatecall` loops inside `payable` `multicall(bytes[])` functions that reuse `msg.value` across iterations.
-- **EVM-029 (`timelock-min-delay`):** Checks that `updateDelay` and timelock constructors cannot set `minDelay == 0` without passing through queued execution.
+17 detectors are implemented in `evm_guard.py` (EBG-001–EBG-017), each with a
+vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
+"FUTURE" below are one-line ideas only — no pattern, no code, no test — and
+are not counted in the detector total.
+
+## Implemented
+
+- **EBG-001** — `tokenReceived` callback without `nonReentrant`.
+- **EBG-002** — Low-level `.call(abi.encodeWithSelector(...transfer...))` without return-data boolean decoding.
+- **EBG-003** — Public/external `sweepToken` / `rescueERC20` / `unwrapWETH9` without access control.
+- **EBG-004** — Hardcoded `POOL_INIT_CODE_HASH`.
+- **EBG-005** — `collect()` / `withdraw(address ...)` body never checks recipient `!= address(0)`.
+- **EBG-006 / EVM-012 (`eip7702-delegation-guard`)** — `tx.origin == msg.sender` checks that break under EIP-7702 delegated EOAs.
+- **EBG-007 / EVM-027 (`ecdsa-s-malleability`)** — Raw `ecrecover` without `s <= secp256k1n/2` and `v in {27, 28}`.
+- **EBG-008 / EVM-023 (`uups-impl-initializer`)** — `UUPSUpgradeable` implementation without `_disableInitializers()` in the constructor.
+- **EBG-009 / EVM-015 (`merkle-double-hash-leaf`)** — `keccak256(abi.encodePacked(account, amount))` leaf without double hashing.
+- **EBG-010 / EVM-017 (`chainlink-stale-round`)** — `latestRoundData` used without checking `updatedAt`.
+- **EBG-011 / EVM-008 (`protocol-fee-collector-gas-cap`)** — Hardcoded `collectProtocol{gas: 300_000}` calls.
+- **EBG-012 / EVM-020 (`eip712-cached-chainid`)** — Immutable `DOMAIN_SEPARATOR` cache that does not recompute when `block.chainid` changes.
+- **EBG-013 / EVM-026 (`erc3156-flash-initiator`)** — `onFlashLoan` that does not verify `initiator == address(this)`.
+- **EBG-014 / EVM-007 (`dex223-quoteswap-retdata-length`)** — `delegatecall` quote wrappers checking `retdata.length >= 32` instead of `== 32`.
+- **EBG-015 / EVM-006 (`dex223-quoteswap-exact-out-inversion`)** — Quote blocks branching on `if (zeroForOne)` instead of `if (zeroForOne == exactInput)`.
+- **EBG-016** — Loop writes a mapping keyed by an array element (e.g. `amounts[entries[i].account] = ...`) without a duplicate guard — later entry silently overwrites. Same hazard class as Tari-ootle `parse_blobs` (Nov 2026).
+- **EBG-017** — Guard (lock / pause / CPI / allowlist / timelock) skipped when the destination is the owner/authority — `require(!locked || to == owner)` or `if (to != owner) { require(!locked); }`. Privileged carve-out that lets a caller route funds through the owner to bypass the guard. Same hazard class as Token-2022 CPI-guard close-steal, solana-program/token-2022 #1687 (Nov 2026).
+
+## Future work (not implemented)
+
+- **EVM-009 (`erc4626-share-inflation`)** — `totalAssets()` / `convertToShares()` vault formulas without virtual share/asset offsets.
+- **EVM-010 (`eip1153-transient-guard`)** — `tload`/`tstore` reentrancy locks across delegatecall boundaries.
+- **EVM-011 (`uni-v4-hook-delta`)** — `beforeSwap`/`afterSwap` hook return deltas leaving unsettled currency balances.
+- **EVM-013 (`view-reentrancy-oracle`)** — `get_virtual_price()` and pool invariant reads during unguarded ETH/ERC-223 callbacks.
+- **EVM-014 (`permit2-witness-validation`)** — `permitWitnessTransferFrom` binding `msg.sender` and recipient in the EIP-712 witness struct.
+- **EVM-016 (`l2-sequencer-grace-period`)** — Base/Arbitrum/Optimism Chainlink price reads checking sequencer uptime and `GRACE_PERIOD_TIME`.
+- **EVM-018 (`safe-mint-reentrancy`)** — State updates placed after `_safeMint` or `_safeTransferFrom` receiver hooks.
+- **EVM-019 (`diamond-slot-collision`)** — `keccak256("...") - 1` namespace slots across EIP-2535 facets.
+- **EVM-021 (`fot-balance-delta`)** — `transferFrom(sender, address(this), amount)` crediting `amount` without measuring `balanceAfter - balanceBefore`.
+- **EVM-022 (`self-transfer-guard`)** — Custom `transfer(to, amount)` loading cached balances before writing when `from == to`.
+- **EVM-024 (`aa-paymaster-postop`)** — `validatePaymasterUserOp` and `postOp` gas limits under ERC-4337.
+- **EVM-025 (`eip1967-beacon-slot`)** — EIP-1967 beacon and admin storage slot constants.
+- **EVM-028 (`multicall-msgvalue-loop`)** — `delegatecall` loops inside payable `multicall(bytes[])` reusing `msg.value`.
+- **EVM-029 (`timelock-min-delay`)** — `updateDelay` / timelock constructors allowing `minDelay == 0` without queued execution.

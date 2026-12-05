@@ -1,7 +1,21 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard: Static security scanner for Solidity smart contracts."""
-import argparse, json, pathlib, re, sys
-from dataclasses import dataclass, asdict
+"""evm-bounty-guard v1.3.0: Static security scanner for Solidity smart contracts.
+
+17 implemented detectors (EBG-001..EBG-017). Every detector has a
+vulnerable and a fixed fixture under tests/fixtures/ and is covered by
+tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
+an AST analysis -- findings are leads to verify by hand, and each title
+says what to check. The remaining EVM-009/010/011/013/014/016/018/019/
+021/022/024/025/028/029 entries in RULES.md are documented future work,
+NOT implemented detectors, and are not counted in the total above.
+"""
+import argparse
+import json
+import pathlib
+import re
+import sys
+from dataclasses import asdict, dataclass
+
 
 @dataclass
 class Finding:
@@ -12,6 +26,10 @@ class Finding:
     title: str
     snippet: str
 
+
+# ---------------------------------------------------------------------------
+# Pattern detectors: one finding per regex match.
+# ---------------------------------------------------------------------------
 RULES = [
     ("EBG-001", "CRITICAL", "ERC-223 tokenReceived callback without nonReentrant modifier",
      re.compile(r"function\s+tokenReceived\s*\([^)]*\)\s*(?:external|public)(?![^{]*nonReentrant)")),
@@ -21,36 +39,206 @@ RULES = [
      re.compile(r"function\s+(?:sweepToken|rescueERC20|unwrapWETH9)\s*\([^)]*\)\s*(?:external|public)(?![^{]*only)")),
     ("EBG-004", "MEDIUM", "Hardcoded POOL_INIT_CODE_HASH constant (verify against deployed factory)",
      re.compile(r"POOL_INIT_CODE_HASH\s*=\s*0x[0-9a-fA-F]{64}")),
-    ("EBG-005", "MEDIUM", "collect() / withdraw() missing recipient != address(0) validation",
-     re.compile(r"function\s+collect\s*\([^)]*\)\s*external")),
+    # EBG-005 is body-aware (see scan_file): an external collect()/withdraw()
+    # is only flagged when its body never checks the recipient against
+    # address(0). The regex below only locates candidate functions.
+    ("EBG-006", "HIGH", "tx.origin used for authentication (breaks under EIP-7702 delegation)",
+     re.compile(r"tx\.origin\s*(?:==|!=)\s*msg\.sender|msg\.sender\s*(?:==|!=)\s*tx\.origin")),
+    ("EBG-011", "MEDIUM", "collectProtocol called with hardcoded 300k gas cap (lazy CREATE2 wrapper deploy can OOG)",
+     re.compile(r"collectProtocol\s*\{[^}]*gas\s*:\s*300_?000")),
+    ("EBG-014", "MEDIUM", "Quote wrapper checks retdata.length >= 32 instead of == 32 (short return data accepted as a quote)",
+     re.compile(r"retdata\.length\s*>=\s*32")),
 ]
+
+# ---------------------------------------------------------------------------
+# File-level detectors: fire at most once per file, when a trigger pattern
+# is present and its expected guard is absent from the same file.
+# (rule_id, severity, title, trigger, guard, anchor_for_line_number)
+# ---------------------------------------------------------------------------
+FILE_RULES = [
+    ("EBG-007", "HIGH",
+     "ecrecover used without an s-malleability guard (check s <= secp256k1n/2 and v in {27,28})",
+     re.compile(r"\becrecover\s*\("),
+     re.compile(r"SECP256K1|halfOrder|0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0|s\s*<=|uint256\(s\)\s*>|ECDSA\.recover", re.IGNORECASE),
+     re.compile(r"\becrecover\s*\(")),
+    ("EBG-008", "MEDIUM",
+     "UUPSUpgradeable implementation without _disableInitializers() in the constructor",
+     re.compile(r"\bUUPSUpgradeable\b"),
+     re.compile(r"_disableInitializers\s*\("),
+     re.compile(r"\bUUPSUpgradeable\b")),
+    ("EBG-009", "MEDIUM",
+     "Merkle leaf hashed once with keccak256(abi.encodePacked(account, amount)) -- verify it is double-hashed",
+     re.compile(r"keccak256\s*\(\s*abi\.encodePacked\s*\([^)]*\b(?:account|leaf|amount)\b"),
+     re.compile(r"bytes\.concat\s*\(\s*keccak256|keccak256\s*\(\s*bytes\.concat|keccak256\s*\(\s*abi\.encode\s*\(\s*keccak256"),
+     re.compile(r"keccak256\s*\(\s*abi\.encodePacked\s*\(")),
+    ("EBG-010", "HIGH",
+     "Chainlink latestRoundData used without checking updatedAt (stale-price risk)",
+     re.compile(r"latestRoundData\s*\("),
+     re.compile(r"\bupdatedAt\b"),
+     re.compile(r"latestRoundData\s*\(")),
+    ("EBG-012", "MEDIUM",
+     "DOMAIN_SEPARATOR cached as immutable without a block.chainid recompute (stale after a hard fork)",
+     re.compile(r"DOMAIN_SEPARATOR[^;]*\bimmutable\b|\bimmutable\b[^;]*DOMAIN_SEPARATOR"),
+     re.compile(r"block\.chainid"),
+     re.compile(r"DOMAIN_SEPARATOR")),
+    ("EBG-013", "HIGH",
+     "onFlashLoan does not verify initiator == address(this) (verify msg.sender == pool AND initiator)",
+     re.compile(r"function\s+onFlashLoan\s*\("),
+     re.compile(r"initiator\s*=="),
+     re.compile(r"function\s+onFlashLoan\s*\(")),
+    ("EBG-015", "MEDIUM",
+     "Quote branch keys on zeroForOne without exactInput -- verify exact-output direction (Dex223 F-01 pattern)",
+     re.compile(r"if\s*\(\s*zeroForOne\s*\)"),
+     re.compile(r"\bexactInput\b"),
+     re.compile(r"if\s*\(\s*zeroForOne\s*\)")),
+]
+
+
+def _function_body(text: str, start: int) -> str:
+    """Return the brace-delimited body starting at/after `start` (best effort)."""
+    open_brace = text.find("{", start)
+    if open_brace < 0:
+        return ""
+    depth = 0
+    for i in range(open_brace, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_brace:i + 1]
+    return text[open_brace:]
+
 
 def scan_file(path: pathlib.Path) -> list[Finding]:
     text = path.read_text(encoding="utf-8", errors="ignore")
-    findings = []
+    findings: list[Finding] = []
     for rule_id, sev, title, pat in RULES:
         for m in pat.finditer(text):
+            # EBG-002: the low-level call is safe when its return data is
+            # decoded as a bool nearby (e.g. Router._safeTransfer requires
+            # success && (data.length == 0 || abi.decode(data, (bool)))).
+            if rule_id == "EBG-002" and "abi.decode" in text[m.start():m.start() + 300]:
+                continue
             line_no = text.count("\n", 0, m.start()) + 1
             snippet = m.group(0).strip().replace("\n", " ")[:120]
             findings.append(Finding(rule_id, sev, str(path), line_no, title, snippet))
+    # EBG-005 (body-aware): an external collect()/withdraw() that takes an
+    # address recipient is only flagged when its body never checks that
+    # recipient against address(0). Interface declarations (no body) and
+    # withdraw(uint256 tokenId) style functions with no address parameter
+    # are not flagged.
+    for m in re.finditer(
+        r"function\s+(?:collect|withdraw)\s*\([^)]*address[^)]*\)\s*external", text
+    ):
+        body = _function_body(text, m.start())
+        if body and "address(0)" not in body:
+            line_no = text.count("\n", 0, m.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-005", severity="MEDIUM", file=str(path),
+                line=line_no,
+                title="collect()/withdraw() body never checks recipient != address(0)",
+                snippet=m.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-016 (body-aware): a for loop that writes into a mapping keyed by
+    # an array element (e.g. amounts[entries[i].account] = ...) without any
+    # duplicate guard. A second entry with the same key silently overwrites
+    # the first (last wins) -- the same hazard as Tari-ootle parse_blobs,
+    # which accepted duplicate blob names until Nov 2026.
+    for m in re.finditer(r"\bfor\s*\(", text):
+        body = _function_body(text, m.start())
+        if not body:
+            continue
+        write = re.search(
+            r"\b\w+\s*\[\s*\w+\s*\[\s*\w+\s*\]\s*(?:\.\s*\w+\s*)?\]\s*=", body
+        )
+        if not write:
+            continue
+        if re.search(
+            r"duplicate|already|\bseen\s*\[|require\s*\([^)]*==\s*(?:0|address\(0\))",
+            body,
+            re.IGNORECASE,
+        ):
+            continue
+        line_no = text.count("\n", 0, m.start()) + 1
+        findings.append(Finding(
+            rule_id="EBG-016", severity="MEDIUM", file=str(path),
+            line=line_no,
+            title="Loop writes mapping keyed by array element without a duplicate guard (later entry silently overwrites)",
+            snippet=write.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-017 (body-aware): a guard (lock / pause / CPI / allowlist /
+    # timelock) that is skipped when the destination is the owner or
+    # authority -- the privileged carve-out that let Token-2022's CPI
+    # guard be bypassed (solana-program/token-2022 #1687, Nov 2026):
+    # closing to the owner was allowed inside a CPI, and a malicious
+    # program holding the owner's signature could then CPI into the
+    # system program and take the lamports. Either form fires:
+    #   require(!locked || to == owner, ...)   (guard OR owner-dest)
+    #   if (to != owner) { require(!locked, ...); }  (guard only for
+    #   non-owner destinations)
+    for m in re.finditer(r"\bfunction\s+\w+\s*\(", text):
+        body = _function_body(text, m.start())
+        if not body:
+            continue
+        hit = re.search(
+            r"require\s*\([^;{]*\b(?:locked|paused|guard|allowlist|timelock|inCpi|cpiLocked)\b[^;{]*\|\|\s*(?:to|recipient|destination)\s*==\s*(?:owner|authority|msg\.sender)",
+            body,
+        )
+        if not hit:
+            hit = re.search(
+                r"if\s*\(\s*(?:to|recipient|destination)\s*!=\s*(?:owner|authority|msg\.sender)\s*\)\s*\{[^}]*require\s*\([^)]*(?:locked|paused|guard|allowlist|timelock|inCpi|cpiLocked)",
+                body,
+            )
+        if hit:
+            line_no = text.count("\n", 0, m.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-017", severity="HIGH", file=str(path),
+                line=line_no,
+                title="Guard skipped when destination is owner/authority (privileged carve-out) -- verify the guard applies regardless of destination (Token-2022 CPI-guard #1687 pattern)",
+                snippet=hit.group(0).strip().replace("\n", " ")[:120]))
+    # File-level detectors.
+    for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
+        if trigger.search(text) and not guard.search(text):
+            m = anchor.search(text)
+            line_no = text.count("\n", 0, m.start()) + 1 if m else 1
+            snippet = m.group(0).strip().replace("\n", " ")[:120] if m else ""
+            findings.append(Finding(rule_id, sev, str(path), line_no, title, snippet))
     return findings
 
-def main():
-    ap = argparse.ArgumentParser(description="Scan Solidity files for DeFi & ERC-20/223 vulnerabilities.")
+
+def _markdown(findings: list[Finding], n_files: int) -> str:
+    lines = ["# evm-bounty-guard findings", "",
+             f"Scanned {n_files} Solidity file(s), found {len(findings)} issue(s).", ""]
+    if findings:
+        lines += ["| Severity | Rule | Location | Finding |",
+                  "|---|---|---|---|"]
+        for fd in findings:
+            lines.append(f"| {fd.severity} | {fd.rule_id} | {fd.file}:{fd.line} | {fd.title} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description="Scan Solidity files for DeFi & ERC-20/223 vulnerabilities.")
     ap.add_argument("target", help="File or directory to scan")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
-    args = ap.parse_args()
+    ap.add_argument("--format", choices=["text", "json", "markdown"],
+                    default="text", help="Output format (default: text)")
+    args = ap.parse_args(argv)
     root = pathlib.Path(args.target)
-    files = [root] if root.is_file() else list(root.rglob("*.sol"))
-    all_findings = []
+    files = [root] if root.is_file() else sorted(root.rglob("*.sol"))
+    all_findings: list[Finding] = []
     for f in files:
         all_findings.extend(scan_file(f))
-    if args.json:
+    fmt = "json" if args.json else args.format
+    if fmt == "json":
         print(json.dumps([asdict(x) for x in all_findings], indent=2))
+    elif fmt == "markdown":
+        print(_markdown(all_findings, len(files)))
     else:
         for fd in all_findings:
             print(f"[{fd.severity}] {fd.rule_id} {fd.file}:{fd.line} - {fd.title}\n  -> {fd.snippet}")
         print(f"\nScanned {len(files)} Solidity file(s), found {len(all_findings)} issue(s).")
+
 
 if __name__ == "__main__":
     main()
