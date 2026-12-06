@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.3.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.4.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 17 implemented
+## 🔍 Built-in Vulnerability Detectors — 18 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -31,6 +31,8 @@ finding as a lead to verify by hand.
 | `EBG-015` | **Medium** | Quote branch keys on `zeroForOne` without `exactInput` (Dex223 F-01 pattern) |
 | `EBG-016` | **Medium** | Loop writes a mapping keyed by an array element without a duplicate guard — later entry silently overwrites (Tari-ootle `parse_blobs` pattern, Nov 2026) |
 | `EBG-017` | **High** | Guard skipped when the destination is the owner/authority — `require(!locked \|\| to == owner)` or `if (to != owner) { require(!locked); }` (Token-2022 CPI-guard #1687 pattern, Nov 2026) |
+
+| `EBG-018` | **Critical** | `delegatecall` to a caller-supplied address with no allowlist/trusted-implementation check — target code runs against this contract's storage (storage-isolation breach, SlopDotCash #4048 hazard class, Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.

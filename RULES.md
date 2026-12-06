@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.3.0)
+# evm-bounty-guard detector rules (v1.4.0)
 
-17 detectors are implemented in `evm_guard.py` (EBG-001–EBG-017), each with a
+18 detectors are implemented in `evm_guard.py` (EBG-001–EBG-018), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -24,6 +24,8 @@ are not counted in the detector total.
 - **EBG-015 / EVM-006 (`dex223-quoteswap-exact-out-inversion`)** — Quote blocks branching on `if (zeroForOne)` instead of `if (zeroForOne == exactInput)`.
 - **EBG-016** — Loop writes a mapping keyed by an array element (e.g. `amounts[entries[i].account] = ...`) without a duplicate guard — later entry silently overwrites. Same hazard class as Tari-ootle `parse_blobs` (Nov 2026).
 - **EBG-017** — Guard (lock / pause / CPI / allowlist / timelock) skipped when the destination is the owner/authority — `require(!locked || to == owner)` or `if (to != owner) { require(!locked); }`. Privileged carve-out that lets a caller route funds through the owner to bypass the guard. Same hazard class as Token-2022 CPI-guard close-steal, solana-program/token-2022 #1687 (Nov 2026).
+
+- **EBG-018** — `delegatecall` to a caller-supplied address parameter with no allowlist / trusted-implementation check in the body. The target's code runs against this contract's storage and balance: a complete storage-isolation breach. Same hazard class as SlopDotCash #4048 (Dec 2026), where private traces and security reports shared one R2 bucket so one export credential reached both. A fixed immutable implementation, or `require(target == implementation)` / `require(allowlist[target])`, does not fire.
 
 ## Future work (not implemented)
 

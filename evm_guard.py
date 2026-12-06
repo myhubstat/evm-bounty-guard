@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.3.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.4.0: Static security scanner for Solidity smart contracts.
 
-17 implemented detectors (EBG-001..EBG-017). Every detector has a
+18 implemented detectors (EBG-001..EBG-018). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -194,6 +194,35 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 rule_id="EBG-017", severity="HIGH", file=str(path),
                 line=line_no,
                 title="Guard skipped when destination is owner/authority (privileged carve-out) -- verify the guard applies regardless of destination (Token-2022 CPI-guard #1687 pattern)",
+                snippet=hit.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-018 (body-aware): delegatecall to a caller-supplied address
+    # parameter with no allowlist / trusted-implementation check in the
+    # body. delegatecall runs the target's code against this contract's
+    # storage and balance, so an untrusted target is a complete storage-
+    # isolation breach -- the EVM analogue of sharing one storage bucket
+    # between private traces and security reports (SlopDotCash #4048,
+    # Dec 2026): one credential / one call reaches everything. A fixed
+    # immutable implementation, or require(target == trusted) /
+    # require(allowlist[target]), does not fire.
+    for m in re.finditer(r"\bfunction\s+\w+\s*\(([^)]*)\)", text):
+        params = m.group(1)
+        addr_params = re.findall(r"\baddress\s+(?:payable\s+)?(\w+)", params)
+        if not addr_params:
+            continue
+        body = _function_body(text, m.start())
+        if not body or ".delegatecall" not in body:
+            continue
+        for name in addr_params:
+            hit = re.search(rf"\b{name}\s*\.\s*delegatecall\s*\(", body)
+            if not hit:
+                continue
+            if re.search(rf"require\s*\([^)]*\b{name}\s*==|require\s*\([^)]*\[\s*{name}\s*\]|\b{name}\s*==\s*\w*(?:impl|trusted|implementation)", body, re.IGNORECASE):
+                continue
+            line_no = text.count("\n", 0, m.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-018", severity="CRITICAL", file=str(path),
+                line=line_no,
+                title="delegatecall to caller-supplied address without allowlist/trusted-implementation check (target code runs against this contract's storage -- storage-isolation breach)",
                 snippet=hit.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
