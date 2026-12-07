@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.4.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.5.0: Static security scanner for Solidity smart contracts.
 
-18 implemented detectors (EBG-001..EBG-018). Every detector has a
+19 implemented detectors (EBG-001..EBG-019). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -224,6 +224,49 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=line_no,
                 title="delegatecall to caller-supplied address without allowlist/trusted-implementation check (target code runs against this contract's storage -- storage-isolation breach)",
                 snippet=hit.group(0).strip().replace("\n", " ")[:120]))
+
+    # EBG-019: keccak256(abi.encodePacked(...)) over two or more dynamic
+    # values (string / bytes / array parameters). Packed encoding writes
+    # no length prefix, so the field boundary is attacker-controlled:
+    # ("ab", "c") and ("a", "bc") hash identically. Same hazard class as
+    # serde_json RawValue deserialization skipping JSON validation
+    # (RUSTSEC-2026-0649, Dec 2026): unvalidated embedded data lets the
+    # caller shift structure boundaries. abi.encode (length-prefixed)
+    # does not fire; a single dynamic value does not fire.
+    dynamic_names = set(re.findall(
+        r"\b(?:string|bytes)(?:\s+(?:memory|calldata|storage))?\s+(\w+)", text))
+    dynamic_names |= set(re.findall(r"\b\w+\[\](?:\s+(?:memory|calldata|storage))?\s+(\w+)", text))
+    for m in re.finditer(r"keccak256\s*\(\s*abi\.encodePacked\s*\(", text):
+        # Extract the encodePacked argument list (paren-balanced).
+        start = m.end(); depth = 1; i = start
+        while i < len(text) and depth:
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+            i += 1
+        args, depth, cur = [], 0, ""
+        for ch in text[start:i - 1]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            if ch == "," and depth == 0:
+                args.append(cur); cur = ""
+            else:
+                cur += ch
+        if cur.strip():
+            args.append(cur)
+        dynamic_args = [a for a in args
+                        if re.search(r"\b(?:string|bytes)\s*\(", a)
+                        or any(re.search(rf"\b{re.escape(n)}\b", a) for n in dynamic_names)]
+        if len(dynamic_args) >= 2:
+            line_no = text.count("\n", 0, m.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-019", severity="HIGH", file=str(path),
+                line=line_no,
+                title="keccak256(abi.encodePacked(...)) over 2+ dynamic values (string/bytes/array) -- no length prefix, field boundary is attacker-controlled, hash collisions by boundary shifting; use abi.encode",
+                snippet=text[m.start():i].strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):

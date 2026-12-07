@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.4.0)
+# evm-bounty-guard detector rules (v1.5.0)
 
-18 detectors are implemented in `evm_guard.py` (EBG-001–EBG-018), each with a
+19 detectors are implemented in `evm_guard.py` (EBG-001–EBG-019), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -26,6 +26,8 @@ are not counted in the detector total.
 - **EBG-017** — Guard (lock / pause / CPI / allowlist / timelock) skipped when the destination is the owner/authority — `require(!locked || to == owner)` or `if (to != owner) { require(!locked); }`. Privileged carve-out that lets a caller route funds through the owner to bypass the guard. Same hazard class as Token-2022 CPI-guard close-steal, solana-program/token-2022 #1687 (Nov 2026).
 
 - **EBG-018** — `delegatecall` to a caller-supplied address parameter with no allowlist / trusted-implementation check in the body. The target's code runs against this contract's storage and balance: a complete storage-isolation breach. Same hazard class as SlopDotCash #4048 (Dec 2026), where private traces and security reports shared one R2 bucket so one export credential reached both. A fixed immutable implementation, or `require(target == implementation)` / `require(allowlist[target])`, does not fire.
+
+- **EBG-019** — `keccak256(abi.encodePacked(...))` over two or more dynamic values (string / bytes / array parameters). Packed encoding writes no length prefix, so the field boundary is attacker-controlled: `("ab", "c")` and `("a", "bc")` hash identically. Same hazard class as serde_json RawValue deserialization skipping JSON validation (RUSTSEC-2026-0649, Dec 2026), where unvalidated embedded data let a caller inject structure. `abi.encode` (length-prefixed) and a single dynamic value do not fire.
 
 ## Future work (not implemented)
 
