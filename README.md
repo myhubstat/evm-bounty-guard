@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.5.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.6.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 19 implemented
+## 🔍 Built-in Vulnerability Detectors — 20 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -34,6 +34,7 @@ finding as a lead to verify by hand.
 
 | `EBG-018` | **Critical** | `delegatecall` to a caller-supplied address with no allowlist/trusted-implementation check — target code runs against this contract's storage (storage-isolation breach, SlopDotCash #4048 hazard class, Dec 2026) |
 | `EBG-019` | **High** | `keccak256(abi.encodePacked(...))` over 2+ dynamic values (string/bytes/array) — no length prefix, attacker shifts field boundaries into hash collisions; use `abi.encode` (serde_json RawValue RUSTSEC-2026-0649 hazard class, Dec 2026) |
+| `EBG-020` | **Medium** | Assembly `calldataload`/`mload` into a `bool`/`address` without masking — dirty high bits bypass ABI decoder validation; mask with `and(load, 1)` / `and(load, 0xff..ff)` (serde_json bool-key RUSTSEC-2026-0659 hazard class, Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.

@@ -1,6 +1,6 @@
 # evm-bounty-guard detector rules (v1.5.0)
 
-19 detectors are implemented in `evm_guard.py` (EBG-001–EBG-019), each with a
+20 detectors are implemented in `evm_guard.py` (EBG-001–EBG-020), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -28,6 +28,7 @@ are not counted in the detector total.
 - **EBG-018** — `delegatecall` to a caller-supplied address parameter with no allowlist / trusted-implementation check in the body. The target's code runs against this contract's storage and balance: a complete storage-isolation breach. Same hazard class as SlopDotCash #4048 (Dec 2026), where private traces and security reports shared one R2 bucket so one export credential reached both. A fixed immutable implementation, or `require(target == implementation)` / `require(allowlist[target])`, does not fire.
 
 - **EBG-019** — `keccak256(abi.encodePacked(...))` over two or more dynamic values (string / bytes / array parameters). Packed encoding writes no length prefix, so the field boundary is attacker-controlled: `("ab", "c")` and `("a", "bc")` hash identically. Same hazard class as serde_json RawValue deserialization skipping JSON validation (RUSTSEC-2026-0649, Dec 2026), where unvalidated embedded data let a caller inject structure. `abi.encode` (length-prefixed) and a single dynamic value do not fire.
+- **EBG-020** — Assembly `calldataload`/`mload` assigned straight into a `bool`/`address` variable with no `and(...)` mask. The ABI decoder validates bool in {0,1} and cleans address high bits; raw assembly does neither, so dirty bits make `flag == true` disagree with truthiness. Same hazard class as serde_json deserializing a bool map key into UB on non-ASCII input (RUSTSEC-2026-0659, Dec 2026). Masked loads do not fire.
 
 ## Future work (not implemented)
 

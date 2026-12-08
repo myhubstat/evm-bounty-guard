@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.5.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.6.0: Static security scanner for Solidity smart contracts.
 
-19 implemented detectors (EBG-001..EBG-019). Every detector has a
+20 implemented detectors (EBG-001..EBG-020). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -267,6 +267,36 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=line_no,
                 title="keccak256(abi.encodePacked(...)) over 2+ dynamic values (string/bytes/array) -- no length prefix, field boundary is attacker-controlled, hash collisions by boundary shifting; use abi.encode",
                 snippet=text[m.start():i].strip().replace("\n", " ")[:120]))
+    # EBG-020: assembly calldataload/mload assigned straight into a
+    # bool/address variable with no masking. The ABI decoder validates
+    # bool in {0,1} and cleans address high bits; raw assembly does
+    # neither, so a word like 2 or 0x...0100 lands in a bool with dirty
+    # bits and `flag == true` can disagree with truthiness on the same
+    # input. Same hazard class as serde_json deserializing a bool map
+    # key into undefined behaviour on non-ASCII input
+    # (RUSTSEC-2026-0659, Dec 2026): an unvalidated deserialized bool.
+    # and(load, 1) / and(load, 0xff..ff) masking does not fire.
+    narrow_names = set(re.findall(r"\b(?:bool|address)\s+(?:payable\s+)?(\w+)", text))
+    for m in re.finditer(r"assembly\s*\{", text):
+        start = m.end(); depth = 1; i = start
+        while i < len(text) and depth:
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+            i += 1
+        block = text[start:i - 1]
+        for name in narrow_names:
+            hit = re.search(
+                rf"\b{name}\s*:=\s*(?:calldataload|mload)\s*\(", block)
+            if not hit:
+                continue
+            line_no = text.count("\n", 0, m.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-020", severity="MEDIUM", file=str(path),
+                line=line_no,
+                title="assembly calldataload/mload into bool/address without masking (dirty high bits -- ABI decoder validation bypassed; mask with and(load, 1) / and(load, 0xff..ff))",
+                snippet=hit.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
