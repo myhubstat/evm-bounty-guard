@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.6.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.7.0: Static security scanner for Solidity smart contracts.
 
-20 implemented detectors (EBG-001..EBG-020). Every detector has a
+21 implemented detectors (EBG-001..EBG-021). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -296,6 +296,32 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 rule_id="EBG-020", severity="MEDIUM", file=str(path),
                 line=line_no,
                 title="assembly calldataload/mload into bool/address without masking (dirty high bits -- ABI decoder validation bypassed; mask with and(load, 1) / and(load, 0xff..ff))",
+                snippet=hit.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-021: unchecked { } arithmetic on share/asset accounting
+    # variables (totalShares, totalAssets, balanceOf[...], totalSupply,
+    # reserves). unchecked disables Solidity 0.8 overflow/underflow
+    # checks, so a deposit or withdrawal near the uint256 boundary wraps
+    # the accounting instead of reverting and corrupts every later
+    # convertToAssets / convertToShares price. Same hazard class as the
+    # serde_json RUSTSEC-2026-0649/0650/0659 cluster (Dec 2026): a
+    # validation layer switched off on attacker-influenced values.
+    # unchecked loop counters (++i) and checked accounting do not fire.
+    for m in re.finditer(r"\bunchecked\s*\{", text):
+        body = _function_body(text, m.start())
+        if not body:
+            continue
+        hit = re.search(
+            r"\b(?:totalShares|totalAssets|totalSupply|totalDebt|reserve\w*|shares|assets)"
+            r"\s*(?:\+=|-=|\*=)|"
+            r"\bbalanceOf\s*\[[^\]]*\]\s*(?:\+=|-=)",
+            body,
+        )
+        if hit:
+            line_no = text.count("\n", 0, m.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-021", severity="HIGH", file=str(path),
+                line=line_no,
+                title="unchecked arithmetic on share/asset accounting (overflow wraps instead of reverting -- verify bounds or move accounting out of unchecked)",
                 snippet=hit.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

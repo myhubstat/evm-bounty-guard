@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.5.0)
+# evm-bounty-guard detector rules (v1.7.0)
 
-20 detectors are implemented in `evm_guard.py` (EBG-001–EBG-020), each with a
+21 detectors are implemented in `evm_guard.py` (EBG-001–EBG-021), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -29,6 +29,7 @@ are not counted in the detector total.
 
 - **EBG-019** — `keccak256(abi.encodePacked(...))` over two or more dynamic values (string / bytes / array parameters). Packed encoding writes no length prefix, so the field boundary is attacker-controlled: `("ab", "c")` and `("a", "bc")` hash identically. Same hazard class as serde_json RawValue deserialization skipping JSON validation (RUSTSEC-2026-0649, Dec 2026), where unvalidated embedded data let a caller inject structure. `abi.encode` (length-prefixed) and a single dynamic value do not fire.
 - **EBG-020** — Assembly `calldataload`/`mload` assigned straight into a `bool`/`address` variable with no `and(...)` mask. The ABI decoder validates bool in {0,1} and cleans address high bits; raw assembly does neither, so dirty bits make `flag == true` disagree with truthiness. Same hazard class as serde_json deserializing a bool map key into UB on non-ASCII input (RUSTSEC-2026-0659, Dec 2026). Masked loads do not fire.
+- **EBG-021** — `unchecked { }` arithmetic on share/asset accounting (`totalShares`/`totalAssets`/`totalSupply`/`balanceOf[...] +=`/`-=`). `unchecked` disables Solidity 0.8 overflow checks, so boundary deposits/withdrawals wrap the accounting instead of reverting and corrupt vault pricing. Same hazard class as the serde_json RUSTSEC-2026-0649/0650/0659 cluster (Dec 2026): a validation layer switched off on attacker-influenced values. `unchecked` loop counters and checked accounting do not fire.
 
 ## Future work (not implemented)
 
