@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.7.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.8.0: Static security scanner for Solidity smart contracts.
 
-21 implemented detectors (EBG-001..EBG-021). Every detector has a
+22 implemented detectors (EBG-001..EBG-022). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -323,6 +323,32 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=line_no,
                 title="unchecked arithmetic on share/asset accounting (overflow wraps instead of reverting -- verify bounds or move accounting out of unchecked)",
                 snippet=hit.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-022: unescaped variable spliced into a JSON string literal
+    # (tokenURI / metadata built with abi.encodePacked or string.concat
+    # around '{"name":"' fragments). A value containing a quote breaks
+    # out of its field and injects attacker-chosen JSON keys that
+    # marketplaces/indexers trust. Same injection hazard class as the
+    # lettre RUSTSEC-2026-0668/0669 cluster (Dec 2026): CR/LF in header
+    # names / SMTP arguments escaping their field. Values passed
+    # through an escapeJSON-style helper do not fire.
+    if not re.search(r"\bescape\w*\s*\(", text):
+        for m in re.finditer(
+                r"(?:abi\.encodePacked|string\.concat)\s*\(([^;]*?)\)\s*\)?\s*;",
+                text, re.S):
+            args = m.group(1)
+            if '{"' not in args and '":"' not in args and '": "' not in args:
+                continue
+            # A bare identifier argument next to the JSON literal is the
+            # unescaped splice; literals / numbers / calls are not.
+            parts = [p.strip() for p in args.split(",")]
+            if any(re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+|\[[^\]]*\])?", p)
+                   for p in parts):
+                line_no = text.count("\n", 0, m.start()) + 1
+                findings.append(Finding(
+                    rule_id="EBG-022", severity="MEDIUM", file=str(path),
+                    line=line_no,
+                    title="unescaped variable spliced into JSON metadata string (quote in value injects attacker-chosen JSON keys -- escape quotes/backslashes/control chars first)",
+                    snippet=m.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
