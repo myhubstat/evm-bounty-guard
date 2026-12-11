@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evm-bounty-guard"
+version = "1.8.0"
+description = "Static security analyzer for EVM/Solidity smart contracts — 22 detectors (EBG-001–EBG-022), 44 fixtures, --json output"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "myhubstat" }]
+keywords = ["solidity", "evm", "static-analysis", "smart-contract-security"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+
+[project.scripts]
+evm-guard = "evm_guard:main"
+
+[project.urls]
+Homepage = "https://github.com/myhubstat/evm-bounty-guard"
+
+[tool.setuptools]
+py-modules = ["evm_guard"]
