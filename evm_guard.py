@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.8.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.9.0: Static security scanner for Solidity smart contracts.
 
-22 implemented detectors (EBG-001..EBG-022). Every detector has a
+23 implemented detectors (EBG-001..EBG-023). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -349,6 +349,26 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                     line=line_no,
                     title="unescaped variable spliced into JSON metadata string (quote in value injects attacker-chosen JSON keys -- escape quotes/backslashes/control chars first)",
                     snippet=m.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-023: Merkle multi-proof verifier reuses a cached inner-node
+    # hash without comparing it to the hash derived from the current
+    # opening. All openings share the root node, so once one opening
+    # verifies, later leaves are accepted unchecked. Same soundness
+    # bug as ark-crypto-primitives MultiPath::verify
+    # (RUSTSEC-2026-0664, Dec 2026). A verifier that computes the node
+    # hash and requires it to equal the cached value does not fire.
+    if re.search(r"\bmulti\w*[Pp]roof|\bverifyMulti", text):
+        cache_hit = re.search(
+            r"\b(\w+)\s*=\s*(cache|memo|seen|computedNodes)\s*\[", text)
+        compared = re.search(
+            r"==\s*(?:cache|memo|seen|computedNodes)\s*\[|"
+            r"\b(?:cache|memo|seen|computedNodes)\s*\[[^\]]*\]\s*==", text)
+        if cache_hit and not compared:
+            line_no = text.count("\n", 0, cache_hit.start()) + 1
+            findings.append(Finding(
+                rule_id="EBG-023", severity="CRITICAL", file=str(path),
+                line=line_no,
+                title="Merkle multi-proof cache reuse without comparison (cached node hash trusted, later openings unverified -- compute node hash and require equality with cache)",
+                snippet=cache_hit.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
