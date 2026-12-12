@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.9.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.10.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 23 implemented
+## 🔍 Built-in Vulnerability Detectors — 24 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -39,6 +39,7 @@ finding as a lead to verify by hand.
 | `EBG-022` | **Medium** | Unescaped variable spliced into JSON metadata (`abi.encodePacked('{"name":"', name, ...)`) — a quote in the value injects attacker-chosen JSON keys; escape first (lettre RUSTSEC-2026-0668/0669 injection hazard class, Dec 2026) |
 
 | `EBG-023` | **Critical** | Merkle multi-proof verifier reuses a cached inner-node hash without comparing it to the hash derived from the current opening — after one valid opening, later leaves are accepted unchecked; compute and require equality with the cache (ark-crypto-primitives `MultiPath::verify` RUSTSEC-2026-0664 hazard class, Dec 2026) |
+| `EBG-024` | **Medium** | Caller-supplied segment spliced into a metadata path (`string.concat(baseURI, "/", name)`) without rejecting `../` — value escapes the base URI; reject `/` and `..` segments first (lettre `FileTransport::read` path-traversal RUSTSEC-2026-0665 hazard class, Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.

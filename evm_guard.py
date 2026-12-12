@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.9.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.10.0: Static security scanner for Solidity smart contracts.
 
-23 implemented detectors (EBG-001..EBG-023). Every detector has a
+24 implemented detectors (EBG-001..EBG-024). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -369,6 +369,28 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=line_no,
                 title="Merkle multi-proof cache reuse without comparison (cached node hash trusted, later openings unverified -- compute node hash and require equality with cache)",
                 snippet=cache_hit.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-024: caller-supplied string spliced into a metadata/file path
+    # (string.concat / abi.encodePacked with a "/" or URI literal and a
+    # bare identifier) without rejecting ".." / "/" segments -- the
+    # value escapes the base path (lettre FileTransport::read path
+    # traversal, RUSTSEC-2026-0665, Dec 2026). A file that checks the
+    # segment for "/" / ".." before splicing does not fire.
+    if not re.search(r'!=\s*"/"|!=\s*"\\\\"|"\.\."\s*(?:==|!=)|contains\([^)]*"/"', text):
+        for m in re.finditer(
+                r"(?:string\.concat|abi\.encodePacked)\s*\(([^;]*?)\)\s*;",
+                text, re.S):
+            args = m.group(1)
+            if '"/"' not in args and "baseURI" not in args and "uri" not in args.lower():
+                continue
+            parts = [q.strip() for q in args.split(",")]
+            if any(re.fullmatch(r"[A-Za-z_]\w*", q) and q not in ("baseURI",)
+                   for q in parts):
+                line_no = text.count("\n", 0, m.start()) + 1
+                findings.append(Finding(
+                    rule_id="EBG-024", severity="MEDIUM", file=str(path),
+                    line=line_no,
+                    title="caller-supplied segment spliced into metadata path without traversal check ('../' escapes baseURI -- reject '/' and '..' segments first)",
+                    snippet=m.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):

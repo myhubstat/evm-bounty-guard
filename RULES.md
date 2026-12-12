@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.9.0)
+# evm-bounty-guard detector rules (v1.10.0)
 
-23 detectors are implemented in `evm_guard.py` (EBG-001–EBG-023), each with a
+24 detectors are implemented in `evm_guard.py` (EBG-001–EBG-024), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
