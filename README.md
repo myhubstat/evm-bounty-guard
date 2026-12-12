@@ -45,6 +45,16 @@ finding as a lead to verify by hand.
 
 ## 🚀 Quick Start
 
+Install from git (not yet on PyPI):
+
+```bash
+pip install git+https://github.com/myhubstat/evm-bounty-guard.git
+evm-guard path/to/contracts/
+evm-guard path/to/contracts/ --json
+```
+
+Or run it straight from a checkout — zero dependencies, Python 3.9+:
+
 ```bash
 python evm_guard.py path/to/contracts/
 python evm_guard.py path/to/contracts/ --format markdown
