@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.10.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.11.0: Static security scanner for Solidity smart contracts.
 
-24 implemented detectors (EBG-001..EBG-024). Every detector has a
+25 implemented detectors (EBG-001..EBG-025). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -391,6 +391,42 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                     line=line_no,
                     title="caller-supplied segment spliced into metadata path without traversal check ('../' escapes baseURI -- reject '/' and '..' segments first)",
                     snippet=m.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-025: a function that calls itself (recursive descent over
+    # nested, caller-supplied structure -- nested bytes / multicall
+    # payloads / Merkle openings) with no depth bound in the file.
+    # Attacker-crafted nesting recurses until the call stack / gas is
+    # exhausted, bricking the entry point for honest payloads too.
+    # Same hazard class as serde_json parsing Value from untrusted
+    # input overflowing the stack (RUSTSEC-2026-0650, Dec 2026).
+    # A depth/maxDepth bound checked before recursing does not fire.
+    if not re.search(r"\b(?:depth|maxDepth|MAX_DEPTH)\b[^;\n]*(?:<|<=|>)|require\s*\([^)]*\bdepth\b", text):
+        for fm in re.finditer(r"function\s+(\w+)\s*\(", text):
+            name = fm.group(1)
+            # Body span via brace matching from the first '{' after the
+            # declaration; only a call inside its own body is recursion
+            # (a helper called from another function is not).
+            brace = text.find("{", fm.end())
+            if brace == -1 or ";" in text[fm.end():brace]:
+                continue  # interface / bodyless declaration
+            depth_b, end = 0, len(text)
+            for i in range(brace, len(text)):
+                if text[i] == "{":
+                    depth_b += 1
+                elif text[i] == "}":
+                    depth_b -= 1
+                    if depth_b == 0:
+                        end = i
+                        break
+            calls = [c for c in re.finditer(rf"\b{re.escape(name)}\s*\(", text)
+                     if brace < c.start() < end]
+            if calls:
+                line_no = text.count("\n", 0, calls[0].start()) + 1
+                findings.append(Finding(
+                    rule_id="EBG-025", severity="MEDIUM", file=str(path),
+                    line=line_no,
+                    title="recursive function with no depth bound (attacker-crafted nesting exhausts stack/gas -- thread a depth counter and require depth < MAX_DEPTH)",
+                    snippet=calls[0].group(0).strip()[:120]))
+                break
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
