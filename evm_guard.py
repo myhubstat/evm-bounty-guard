@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.11.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.12.0: Static security scanner for Solidity smart contracts.
 
-25 implemented detectors (EBG-001..EBG-025). Every detector has a
+26 implemented detectors (EBG-001..EBG-026). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -427,6 +427,21 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                     title="recursive function with no depth bound (attacker-crafted nesting exhausts stack/gas -- thread a depth counter and require depth < MAX_DEPTH)",
                     snippet=calls[0].group(0).strip()[:120]))
                 break
+    # EBG-026: assembly copies the FULL returndata of an external call
+    # (returndatacopy(..., returndatasize())) with no size cap. The callee
+    # controls returndatasize, so a hostile/buggy target returns megabytes
+    # and memory-expansion gas griefs/bricks the caller (returndata bomb).
+    # Same untrusted-input resource-exhaustion class as serde_json parsing
+    # Value from untrusted input (RUSTSEC-2026-0650, Dec 2026). A cap check
+    # on returndatasize() before copying does not fire.
+    if not re.search(r"returndatasize\s*\(\s*\)\s*(?:<=|<)|MAX_RETURNDATA|require\s*\([^)]*returndatasize", text):
+        m = re.search(r"returndatacopy\s*\([^;]*returndatasize\s*\(\s*\)", text)
+        if m:
+            findings.append(Finding(
+                rule_id="EBG-026", severity="MEDIUM", file=str(path),
+                line=text.count("\n", 0, m.start()) + 1,
+                title="unbounded returndatacopy of full returndatasize() (callee-controlled size = returndata bomb; cap returndatasize before copying)",
+                snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
