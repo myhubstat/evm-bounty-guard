@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.12.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.13.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 26 implemented
+## 🔍 Built-in Vulnerability Detectors — 27 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -43,6 +43,7 @@ finding as a lead to verify by hand.
 
 | `EBG-025` | **Medium** | Recursive function with no depth bound — attacker-crafted nesting (nested bytes/multicall payloads) exhausts stack/gas; thread a depth counter and `require(depth < MAX_DEPTH)` (serde_json `Value`-from-untrusted-input stack-overflow RUSTSEC-2026-0650 hazard class, Dec 2026) |
 | `EBG-026` | **Medium** | Unbounded `returndatacopy(..., returndatasize())` — callee-controlled size is a returndata bomb (memory-expansion gas griefing); cap `returndatasize()` before copying (untrusted-input exhaustion, serde_json RUSTSEC-2026-0650 hazard class, Dec 2026) |
+| `EBG-027` | **Medium** | `abi.decode(data)` of low-level `.call` returndata without checking the success flag — revert/error bytes decoded as a trusted value; `require(ok)` before decoding (validation-skip, serde_json RawValue RUSTSEC-2026-0649 hazard class, Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.

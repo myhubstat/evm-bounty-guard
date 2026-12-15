@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.12.0)
+# evm-bounty-guard detector rules (v1.13.0)
 
-26 detectors are implemented in `evm_guard.py` (EBG-001–EBG-026), each with a
+27 detectors are implemented in `evm_guard.py` (EBG-001–EBG-027), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -34,6 +34,7 @@ are not counted in the detector total.
 - **EBG-023** — Merkle multi-proof verifier reuses a cached inner-node hash (`hash = cache[idx]`) without comparing it to the hash derived from the current opening. All openings share the root, so one valid opening makes every later leaf accepted. Same soundness bug as ark-crypto-primitives `MultiPath::verify` (RUSTSEC-2026-0664, Dec 2026). Verifiers that compute the node hash and require equality with the cached value do not fire.
 
 - **EBG-026** — Assembly `returndatacopy(..., returndatasize())` copies the callee's full returndata with no size cap. The callee controls `returndatasize`, so a hostile target returns megabytes and memory-expansion gas griefs/bricks the caller (returndata bomb). Same untrusted-input resource-exhaustion class as serde_json parsing `Value` from untrusted input (RUSTSEC-2026-0650, Dec 2026). A `returndatasize()` cap check before copying does not fire.
+- **EBG-027** — Low-level call returndata decoded without checking the success flag: `(bool ok, bytes memory data) = target.call(...); abi.decode(data, ...)` with no `require(ok)`. On failure `data` is revert/error bytes, so decoding it as a trusted return value skips validation of untrusted bytes. Same class as serde_json `RawValue` deserialization skipping JSON validation (RUSTSEC-2026-0649, Dec 2026). A `require(ok)` / `if (!ok)` check before decoding does not fire.
 
 ## Future work (not implemented)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.12.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.13.0: Static security scanner for Solidity smart contracts.
 
-26 implemented detectors (EBG-001..EBG-026). Every detector has a
+27 implemented detectors (EBG-001..EBG-027). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -442,6 +442,22 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=text.count("\n", 0, m.start()) + 1,
                 title="unbounded returndatacopy of full returndatasize() (callee-controlled size = returndata bomb; cap returndatasize before copying)",
                 snippet=m.group(0).strip()[:120]))
+    # EBG-027: low-level call result decoded without checking the success
+    # flag: (bool ok, bytes memory data) = target.call(...); abi.decode(data)
+    # with no require(ok). On failure data is revert/error bytes, so decoding
+    # it as a trusted return value skips validation of untrusted bytes --
+    # same class as serde_json RawValue deserialization skipping JSON
+    # validation (RUSTSEC-2026-0649, Dec 2026). A require(ok) / if (!ok)
+    # check before decoding does not fire.
+    m = re.search(r"\(\s*bool\s+(\w+)\s*,\s*bytes\s+memory\s+(\w+)\s*\)\s*=\s*[^;]*\.call\s*\(", text)
+    if m and not re.search(r"require\s*\(\s*" + m.group(1) + r"\b|if\s*\(\s*!\s*" + m.group(1) + r"\b", text):
+        d = re.search(r"abi\.decode\s*\(\s*" + m.group(2) + r"\b", text)
+        if d:
+            findings.append(Finding(
+                rule_id="EBG-027", severity="MEDIUM", file=str(path),
+                line=text.count("\n", 0, d.start()) + 1,
+                title="abi.decode of low-level call returndata without checking call success flag (revert bytes decoded as trusted value; require(ok) before decoding)",
+                snippet=d.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
