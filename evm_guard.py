@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.13.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.14.0: Static security scanner for Solidity smart contracts.
 
-27 implemented detectors (EBG-001..EBG-027). Every detector has a
+28 implemented detectors (EBG-001..EBG-028). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -457,6 +457,24 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 rule_id="EBG-027", severity="MEDIUM", file=str(path),
                 line=text.count("\n", 0, d.start()) + 1,
                 title="abi.decode of low-level call returndata without checking call success flag (revert bytes decoded as trusted value; require(ok) before decoding)",
+                snippet=d.group(0).strip()[:120]))
+    # EBG-028: deposit credits shares/tokens for the REQUESTED amount
+    # after transferFrom, without measuring the actual balance delta.
+    # Fee-on-transfer / rebasing tokens deliver less than `amount`, so
+    # shares are minted against assets that never arrived (share-price
+    # dilution). Measuring balanceOf(address(this)) before/after and
+    # crediting the delta does not fire. Verify what actually arrived,
+    # not what was requested -- same completeness discipline as checking
+    # every lockfile copy in a dependency bump (Dec 2026).
+    m = re.search(r"transferFrom\s*\(\s*msg\.sender\s*,\s*address\(this\)\s*,\s*(\w+)\s*\)", text)
+    if m and not re.search(r"balanceOf\s*\(\s*address\(this\)\s*\)", text):
+        amt = m.group(1)
+        d = re.search(r"(?:_mint|mint)\s*\([^;]*\b" + amt + r"\b|shares\s*(?:\[[^\]]*\])?\s*\+=\s*" + amt + r"\b", text)
+        if d:
+            findings.append(Finding(
+                rule_id="EBG-028", severity="HIGH", file=str(path),
+                line=text.count("\n", 0, d.start()) + 1,
+                title="Deposit credits shares for requested transferFrom amount without measuring actual balance delta (fee-on-transfer tokens deliver less; credit balanceOf delta)",
                 snippet=d.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
