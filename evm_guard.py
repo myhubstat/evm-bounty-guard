@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.14.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.15.0: Static security scanner for Solidity smart contracts.
 
-28 implemented detectors (EBG-001..EBG-028). Every detector has a
+29 implemented detectors (EBG-001..EBG-029). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -476,6 +476,20 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=text.count("\n", 0, d.start()) + 1,
                 title="Deposit credits shares for requested transferFrom amount without measuring actual balance delta (fee-on-transfer tokens deliver less; credit balanceOf delta)",
                 snippet=d.group(0).strip()[:120]))
+    # EBG-029: ERC-4626-style share pricing `amount * totalSupply /
+    # totalAssets` with no virtual offset / dead shares. A first
+    # depositor deposits 1 wei, donates a large amount directly to the
+    # vault, and the next depositor's shares round to zero while their
+    # assets are captured (share-inflation attack). A virtual offset
+    # (totalSupply + 10**decimalsOffset) or locked dead shares does
+    # not fire.
+    m = re.search(r"\w+\s*\*\s*totalSupply\s*\(\s*\)\s*/\s*totalAssets\s*\(\s*\)", text)
+    if m and not re.search(r"decimalsOffset|virtual|DEAD|deadShares|MINIMUM_SHARES|totalSupply\s*\(\s*\)\s*\+", text, re.I):
+        findings.append(Finding(
+            rule_id="EBG-029", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="Share pricing amount*totalSupply()/totalAssets() with no virtual offset or dead shares (first-depositor share-inflation: donate to round next depositor to zero)",
+            snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):

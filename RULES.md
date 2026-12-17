@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.14.0)
+# evm-bounty-guard detector rules (v1.15.0)
 
-28 detectors are implemented in `evm_guard.py` (EBG-001–EBG-028), each with a
+29 detectors are implemented in `evm_guard.py` (EBG-001–EBG-029), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -36,6 +36,7 @@ are not counted in the detector total.
 - **EBG-026** — Assembly `returndatacopy(..., returndatasize())` copies the callee's full returndata with no size cap. The callee controls `returndatasize`, so a hostile target returns megabytes and memory-expansion gas griefs/bricks the caller (returndata bomb). Same untrusted-input resource-exhaustion class as serde_json parsing `Value` from untrusted input (RUSTSEC-2026-0650, Dec 2026). A `returndatasize()` cap check before copying does not fire.
 - **EBG-027** — Low-level call returndata decoded without checking the success flag: `(bool ok, bytes memory data) = target.call(...); abi.decode(data, ...)` with no `require(ok)`. On failure `data` is revert/error bytes, so decoding it as a trusted return value skips validation of untrusted bytes. Same class as serde_json `RawValue` deserialization skipping JSON validation (RUSTSEC-2026-0649, Dec 2026). A `require(ok)` / `if (!ok)` check before decoding does not fire.
 - **EBG-028** — Deposit credits shares/tokens for the requested `transferFrom(msg.sender, address(this), amount)` without measuring the actual balance delta. Fee-on-transfer or rebasing tokens deliver less than `amount`, so shares are minted against assets that never arrived and existing holders are diluted. Crediting the measured `balanceOf(address(this))` before/after delta does not fire. Verify what actually arrived, not what was requested — the same completeness discipline as checking every lockfile copy in a dependency bump (Dec 2026).
+- **EBG-029** — ERC-4626-style share pricing `amount * totalSupply() / totalAssets()` with no virtual offset or dead shares. A first depositor deposits 1 wei, donates directly to the vault to inflate the share price, and the next depositor rounds to zero shares while their assets are captured. A virtual decimals offset (`totalSupply() + 10**offset`) or locked dead shares does not fire (Dec 2026).
 
 ## Future work (not implemented)
 
