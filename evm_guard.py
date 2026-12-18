@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.15.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.16.0: Static security scanner for Solidity smart contracts.
 
-29 implemented detectors (EBG-001..EBG-029). Every detector has a
+30 implemented detectors (EBG-001..EBG-030). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -489,6 +489,19 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-029", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="Share pricing amount*totalSupply()/totalAssets() with no virtual offset or dead shares (first-depositor share-inflation: donate to round next depositor to zero)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-030: AMM spot price taken straight from pool reserves
+    # (`getReserves()` then reserve1/reserve0) with no TWAP / oracle
+    # check. Reserves are movable inside one transaction (flash loan
+    # + swap), so any valuation, collateral or mint priced off the
+    # spot ratio can be manipulated atomically. A TWAP (observe /
+    # consult / cumulative price) or Chainlink check does not fire.
+    m = re.search(r"getReserves\s*\(\s*\)", text)
+    if m and re.search(r"reserve\w*\)?\s*\*[^;]*/\s*(?:uint\d+\()?reserve|reserve1\)?\s*/\s*(?:uint\d+\()?reserve0|reserve0\)?\s*/\s*(?:uint\d+\()?reserve1", text) and not re.search(r"twap|observe\s*\(|consult\s*\(|priceCumulative|latestRoundData", text, re.I):
+        findings.append(Finding(
+            rule_id="EBG-030", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="AMM spot price from getReserves() reserve ratio with no TWAP/oracle (flash-loan movable in one tx; price off a TWAP or Chainlink)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

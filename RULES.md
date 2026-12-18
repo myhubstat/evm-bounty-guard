@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.15.0)
+# evm-bounty-guard detector rules (v1.16.0)
 
-29 detectors are implemented in `evm_guard.py` (EBG-001–EBG-029), each with a
+30 detectors are implemented in `evm_guard.py` (EBG-001–EBG-030), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -37,6 +37,7 @@ are not counted in the detector total.
 - **EBG-027** — Low-level call returndata decoded without checking the success flag: `(bool ok, bytes memory data) = target.call(...); abi.decode(data, ...)` with no `require(ok)`. On failure `data` is revert/error bytes, so decoding it as a trusted return value skips validation of untrusted bytes. Same class as serde_json `RawValue` deserialization skipping JSON validation (RUSTSEC-2026-0649, Dec 2026). A `require(ok)` / `if (!ok)` check before decoding does not fire.
 - **EBG-028** — Deposit credits shares/tokens for the requested `transferFrom(msg.sender, address(this), amount)` without measuring the actual balance delta. Fee-on-transfer or rebasing tokens deliver less than `amount`, so shares are minted against assets that never arrived and existing holders are diluted. Crediting the measured `balanceOf(address(this))` before/after delta does not fire. Verify what actually arrived, not what was requested — the same completeness discipline as checking every lockfile copy in a dependency bump (Dec 2026).
 - **EBG-029** — ERC-4626-style share pricing `amount * totalSupply() / totalAssets()` with no virtual offset or dead shares. A first depositor deposits 1 wei, donates directly to the vault to inflate the share price, and the next depositor rounds to zero shares while their assets are captured. A virtual decimals offset (`totalSupply() + 10**offset`) or locked dead shares does not fire (Dec 2026).
+- **EBG-030** — AMM spot price taken straight from `getReserves()` (`reserve1 * 1e18 / reserve0`) with no TWAP or oracle check. Reserves can be moved inside a single transaction with a flash loan and a swap, so any valuation, collateral check or mint priced off the spot ratio can be manipulated atomically. A TWAP (`observe`/`consult`/cumulative price) or Chainlink `latestRoundData` does not fire (Dec 2026).
 
 ## Future work (not implemented)
 
