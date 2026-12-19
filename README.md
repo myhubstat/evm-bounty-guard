@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.16.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.17.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 30 implemented
+## 🔍 Built-in Vulnerability Detectors — 31 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -47,6 +47,7 @@ finding as a lead to verify by hand.
 | `EBG-028` | **High** | Deposit credits shares for the requested `transferFrom` amount without measuring the actual `balanceOf(address(this))` delta — fee-on-transfer/rebasing tokens deliver less, minting shares against missing assets; credit the measured delta (verify what actually arrived, Dec 2026) |
 | `EBG-029` | **High** | ERC-4626 share pricing `amount * totalSupply() / totalAssets()` with no virtual offset / dead shares — first-depositor + donation rounds the next depositor to zero shares (share-inflation attack); add a decimals offset or lock dead shares (Dec 2026) |
 | `EBG-030` | **High** | AMM spot price from `getReserves()` reserve ratio (`reserve1 * 1e18 / reserve0`) with no TWAP/oracle — reserves are flash-loan movable in one transaction, so valuation/collateral priced off spot can be manipulated atomically; use a TWAP `consult`/`observe` or Chainlink (Dec 2026) |
+| `EBG-031` | **High** | AMM swap with `amountOutMin = 0` (often `deadline = block.timestamp`) — accepts any execution price, so a sandwich/pool manipulation extracts the full slippage; pass a quote-derived min-out and a real deadline (Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.

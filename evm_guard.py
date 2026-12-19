@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.16.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.17.0: Static security scanner for Solidity smart contracts.
 
-30 implemented detectors (EBG-001..EBG-030). Every detector has a
+31 implemented detectors (EBG-001..EBG-031). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -502,6 +502,18 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-030", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="AMM spot price from getReserves() reserve ratio with no TWAP/oracle (flash-loan movable in one tx; price off a TWAP or Chainlink)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-031: AMM swap with amountOutMin hard-coded to 0 (and often
+    # deadline = block.timestamp). Zero minimum-out accepts any
+    # execution price, so a sandwich / pool manipulation in the same
+    # block extracts the full slippage. A computed min-out from a
+    # quote/TWAP with a caller deadline does not fire.
+    m = re.search(r"swap\w*\s*\([^;]*?,\s*0\s*,", text, re.S)
+    if m:
+        findings.append(Finding(
+            rule_id="EBG-031", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="AMM swap with amountOutMin = 0 (no slippage protection; sandwichable for full value, pass a quote-derived min-out and a real deadline)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

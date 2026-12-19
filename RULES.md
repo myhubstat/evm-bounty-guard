@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.16.0)
+# evm-bounty-guard detector rules (v1.17.0)
 
-30 detectors are implemented in `evm_guard.py` (EBG-001–EBG-030), each with a
+31 detectors are implemented in `evm_guard.py` (EBG-001–EBG-031), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -38,6 +38,7 @@ are not counted in the detector total.
 - **EBG-028** — Deposit credits shares/tokens for the requested `transferFrom(msg.sender, address(this), amount)` without measuring the actual balance delta. Fee-on-transfer or rebasing tokens deliver less than `amount`, so shares are minted against assets that never arrived and existing holders are diluted. Crediting the measured `balanceOf(address(this))` before/after delta does not fire. Verify what actually arrived, not what was requested — the same completeness discipline as checking every lockfile copy in a dependency bump (Dec 2026).
 - **EBG-029** — ERC-4626-style share pricing `amount * totalSupply() / totalAssets()` with no virtual offset or dead shares. A first depositor deposits 1 wei, donates directly to the vault to inflate the share price, and the next depositor rounds to zero shares while their assets are captured. A virtual decimals offset (`totalSupply() + 10**offset`) or locked dead shares does not fire (Dec 2026).
 - **EBG-030** — AMM spot price taken straight from `getReserves()` (`reserve1 * 1e18 / reserve0`) with no TWAP or oracle check. Reserves can be moved inside a single transaction with a flash loan and a swap, so any valuation, collateral check or mint priced off the spot ratio can be manipulated atomically. A TWAP (`observe`/`consult`/cumulative price) or Chainlink `latestRoundData` does not fire (Dec 2026).
+- **EBG-031** — AMM swap with `amountOutMin` hard-coded to `0` (often paired with `deadline = block.timestamp`). Zero minimum-out accepts any execution price, so a sandwich attack or pool manipulation in the same block extracts the full slippage. A quote/TWAP-derived min-out with a caller-supplied deadline does not fire (Dec 2026).
 
 ## Future work (not implemented)
 
