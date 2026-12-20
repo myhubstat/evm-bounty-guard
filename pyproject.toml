@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evm-bounty-guard"
-version = "1.17.0"
+version = "1.18.0"
 description = "Static security analyzer for EVM/Solidity smart contracts — 25 detectors (EBG-001–EBG-025), 50 fixtures, --json output"
 readme = "README.md"
 license = { text = "MIT" }

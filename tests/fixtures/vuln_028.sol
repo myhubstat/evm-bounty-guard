@@ -9,7 +9,7 @@ contract V {
     // Credits the requested amount: a fee-on-transfer token delivers
     // less than `amount`, minting shares against missing assets.
     function deposit(uint256 amount) external {
-        asset.transferFrom(msg.sender, address(this), amount);
+        require(asset.transferFrom(msg.sender, address(this), amount), "transfer failed");
         shares[msg.sender] += amount;
     }
 }

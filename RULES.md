@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.17.0)
+# evm-bounty-guard detector rules (v1.18.0)
 
-31 detectors are implemented in `evm_guard.py` (EBG-001–EBG-031), each with a
+32 detectors are implemented in `evm_guard.py` (EBG-001–EBG-032), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -39,6 +39,7 @@ are not counted in the detector total.
 - **EBG-029** — ERC-4626-style share pricing `amount * totalSupply() / totalAssets()` with no virtual offset or dead shares. A first depositor deposits 1 wei, donates directly to the vault to inflate the share price, and the next depositor rounds to zero shares while their assets are captured. A virtual decimals offset (`totalSupply() + 10**offset`) or locked dead shares does not fire (Dec 2026).
 - **EBG-030** — AMM spot price taken straight from `getReserves()` (`reserve1 * 1e18 / reserve0`) with no TWAP or oracle check. Reserves can be moved inside a single transaction with a flash loan and a swap, so any valuation, collateral check or mint priced off the spot ratio can be manipulated atomically. A TWAP (`observe`/`consult`/cumulative price) or Chainlink `latestRoundData` does not fire (Dec 2026).
 - **EBG-031** — AMM swap with `amountOutMin` hard-coded to `0` (often paired with `deadline = block.timestamp`). Zero minimum-out accepts any execution price, so a sandwich attack or pool manipulation in the same block extracts the full slippage. A quote/TWAP-derived min-out with a caller-supplied deadline does not fire (Dec 2026).
+- **EBG-032** — ERC20 `transfer`/`transferFrom` called as a bare statement, return value ignored. Non-reverting tokens report failure only via the bool, so accounting credits a transfer that never happened. `require(token.transfer(...))` / SafeERC20 `safeTransfer` does not fire (Dec 2026).
 
 ## Future work (not implemented)
 

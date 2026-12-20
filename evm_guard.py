@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.17.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.18.0: Static security scanner for Solidity smart contracts.
 
-31 implemented detectors (EBG-001..EBG-031). Every detector has a
+32 implemented detectors (EBG-001..EBG-032). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -514,6 +514,17 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-031", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="AMM swap with amountOutMin = 0 (no slippage protection; sandwichable for full value, pass a quote-derived min-out and a real deadline)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-032: ERC20 transfer/transferFrom return value ignored.
+    # Non-reverting tokens report failure only via the bool; a bare
+    # statement call credits the transfer as done anyway.
+    # require(...) / SafeERC20 safeTransfer does not fire.
+    m = re.search(r"^[ \t]*[\w.\[\]]+\.(?:transfer|transferFrom)\s*\([^;]*\);", text, re.M)
+    if m:
+        findings.append(Finding(
+            rule_id="EBG-032", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="ERC20 transfer/transferFrom return value ignored (false-returning tokens fail silently while accounting credits the transfer; use SafeERC20 or require the bool)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

@@ -12,7 +12,7 @@ contract F {
     // Fixed: credit only the measured balance delta.
     function deposit(uint256 amount) external {
         uint256 before = asset.balanceOf(address(this));
-        asset.transferFrom(msg.sender, address(this), amount);
+        require(asset.transferFrom(msg.sender, address(this), amount), "transfer failed");
         uint256 received = asset.balanceOf(address(this)) - before;
         shares[msg.sender] += received;
     }
