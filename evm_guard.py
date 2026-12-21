@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.18.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.19.0: Static security scanner for Solidity smart contracts.
 
-32 implemented detectors (EBG-001..EBG-032). Every detector has a
+33 implemented detectors (EBG-001..EBG-033). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -525,6 +525,19 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-032", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="ERC20 transfer/transferFrom return value ignored (false-returning tokens fail silently while accounting credits the transfer; use SafeERC20 or require the bool)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-033: ERC20 approve() allowance-change race. Setting a
+    # nonzero allowance over an existing nonzero allowance lets the
+    # spender front-run and spend both the old and new amounts.
+    # increaseAllowance/decreaseAllowance, or resetting to 0 first,
+    # does not fire.
+    m = re.search(r"\.(?:approve)\s*\([^;]*\)", text)
+    if m and "increaseAllowance" not in text and "decreaseAllowance" not in text \
+            and not re.search(r"\.approve\s*\([^,;]+,\s*0\s*\)", text):
+        findings.append(Finding(
+            rule_id="EBG-033", severity="MEDIUM", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="ERC20 approve() without zero-reset or increaseAllowance (allowance-change race: spender can front-run and spend old + new allowance)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
