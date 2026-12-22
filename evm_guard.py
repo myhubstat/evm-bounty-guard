@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.19.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.20.0: Static security scanner for Solidity smart contracts.
 
-33 implemented detectors (EBG-001..EBG-033). Every detector has a
+34 implemented detectors (EBG-001..EBG-034). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -538,6 +538,19 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-033", severity="MEDIUM", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="ERC20 approve() without zero-reset or increaseAllowance (allowance-change race: spender can front-run and spend old + new allowance)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-034: payable multicall + delegatecall to self reuses
+    # msg.value in every subcall -- nested entry sees the full
+    # original value each time, so one payment is credited N times.
+    # A non-payable multicall, or one that never reads msg.value,
+    # does not fire. (Nested-entry hazard class, wasmtime
+    # RUSTSEC-2026-0691, Dec 2026.)
+    m = re.search(r"function\s+multicall\b[^;{]*\bpayable\b", text)
+    if m and "delegatecall" in text and "msg.value" in text:
+        findings.append(Finding(
+            rule_id="EBG-034", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="Payable multicall with delegatecall reuses msg.value in every subcall (one payment credited multiple times; make multicall non-payable or account value per subcall)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

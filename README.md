@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.19.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.20.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 33 implemented
+## 🔍 Built-in Vulnerability Detectors — 34 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -50,6 +50,7 @@ finding as a lead to verify by hand.
 | `EBG-031` | **High** | AMM swap with `amountOutMin = 0` (often `deadline = block.timestamp`) — accepts any execution price, so a sandwich/pool manipulation extracts the full slippage; pass a quote-derived min-out and a real deadline (Dec 2026) |
 | `EBG-032` | **High** | ERC20 `transfer`/`transferFrom` return value ignored — false-returning tokens fail silently while accounting credits the transfer; use SafeERC20 or `require` the bool (Dec 2026) |
 | `EBG-033` | **Medium** | ERC20 `approve()` allowance change with no zero-reset / `increaseAllowance` — spender front-runs the change and spends old + new allowance (Dec 2026) |
+| `EBG-034` | **High** | Payable `multicall` + `delegatecall` to self — every subcall sees the full original `msg.value`, so one payment is credited N times; make multicall non-payable (nested-entry hazard class, wasmtime RUSTSEC-2026-0691, Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.
