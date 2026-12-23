@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.20.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.21.0: Static security scanner for Solidity smart contracts.
 
-34 implemented detectors (EBG-001..EBG-034). Every detector has a
+35 implemented detectors (EBG-001..EBG-035). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -551,6 +551,19 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-034", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="Payable multicall with delegatecall reuses msg.value in every subcall (one payment credited multiple times; make multicall non-payable or account value per subcall)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-035: user-controlled metadata URI (image / animation_url /
+    # tokenURI) stored or returned with no scheme allowlist -- a
+    # javascript: or data:text/html value is an XSS payload for every
+    # marketplace / wallet that renders it. A file that checks an
+    # ipfs:// or https:// prefix does not fire. (URI-scheme XSS class,
+    # ammonia RUSTSEC-2026-0716, Dec 2026.)
+    m = re.search(r"function\s+set\w*(?:[Uu]ri|[Uu]rl|[Ii]mage)\w*\s*\([^)]*string\b", text)
+    if m and "ipfs://" not in text and "https://" not in text:
+        findings.append(Finding(
+            rule_id="EBG-035", severity="MEDIUM", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="User-controlled metadata URI set with no scheme allowlist (javascript:/data:text/html XSS in renderers; require an ipfs:// or https:// prefix)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
