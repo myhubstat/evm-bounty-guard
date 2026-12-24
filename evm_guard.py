@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.21.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.22.0: Static security scanner for Solidity smart contracts.
 
-35 implemented detectors (EBG-001..EBG-035). Every detector has a
+36 implemented detectors (EBG-001..EBG-036). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -564,6 +564,20 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-035", severity="MEDIUM", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="User-controlled metadata URI set with no scheme allowlist (javascript:/data:text/html XSS in renderers; require an ipfs:// or https:// prefix)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-036: ecrecover result assigned and trusted with no
+    # address(0) check -- ecrecover returns the zero address on an
+    # invalid signature (the EVM null return), so a stored/compared
+    # signer can silently be address(0) and pass allowlist or
+    # ownership logic keyed on it. Distinct from EBG-007
+    # (s-malleability). (Unchecked-null-return class, tao
+    # RUSTSEC-2026-0717, Dec 2026.)
+    m = re.search(r"address\s+\w+\s*=\s*ecrecover\s*\(", text)
+    if m and "address(0)" not in text:
+        findings.append(Finding(
+            rule_id="EBG-036", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="ecrecover result trusted with no address(0) check (invalid signature returns the zero address; require signer != address(0))",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

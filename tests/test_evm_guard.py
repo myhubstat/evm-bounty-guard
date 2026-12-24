@@ -1,6 +1,6 @@
-"""Tests for evm-bounty-guard v1.21.0.
+"""Tests for evm-bounty-guard v1.22.0.
 
-Each implemented detector EBG-001..EBG-035 must fire on its vulnerable
+Each implemented detector EBG-001..EBG-036 must fire on its vulnerable
 fixture and stay silent on its fixed fixture. Run: python3 -m unittest
 discover -s tests -v   (from the repo root)
 """
@@ -51,6 +51,7 @@ CASES = {
     "EBG-033": ("vuln_033.sol", "fixed_033.sol"),
     "EBG-034": ("vuln_034.sol", "fixed_034.sol"),
     "EBG-035": ("vuln_035.sol", "fixed_035.sol"),
+    "EBG-036": ("vuln_036.sol", "fixed_036.sol"),
 }
 
 

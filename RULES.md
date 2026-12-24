@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.21.0)
+# evm-bounty-guard detector rules (v1.22.0)
 
-35 detectors are implemented in `evm_guard.py` (EBG-001–EBG-035), each with a
+36 detectors are implemented in `evm_guard.py` (EBG-001–EBG-036), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -43,6 +43,7 @@ are not counted in the detector total.
 - **EBG-033** — ERC20 `approve(spender, amount)` with no `increaseAllowance`/`decreaseAllowance` and no reset-to-0 first. Changing a nonzero allowance directly lets the spender front-run and spend both the old and the new amount (Dec 2026).
 - **EBG-034** — `multicall(...) payable` that `delegatecall`s into itself while some function credits `msg.value`. Nested entry reuses the full original value in every subcall, crediting one payment multiple times; make multicall non-payable or account value per subcall (nested-entry hazard class, wasmtime RUSTSEC-2026-0691, Dec 2026).
 - **EBG-035** — `set*Uri/set*Url/set*Image(string)` storing a user-controlled metadata URI with no scheme check. A `javascript:` or `data:text/html` value executes in renderers; allowlist `ipfs://` / `https://` prefixes (URI-scheme XSS class, ammonia RUSTSEC-2026-0716, Dec 2026).
+- **EBG-036** — `address signer = ecrecover(...)` trusted with no `address(0)` check. Invalid signatures return the zero address; require `signer != address(0)` before ownership/allowlist comparisons (unchecked-null-return class, tao RUSTSEC-2026-0717, Dec 2026). Distinct from EBG-007 s-malleability.
 
 ## Future work (not implemented)
 
