@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.22.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.23.0: Static security scanner for Solidity smart contracts.
 
-36 implemented detectors (EBG-001..EBG-036). Every detector has a
+37 implemented detectors (EBG-001..EBG-037). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -578,6 +578,19 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-036", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="ecrecover result trusted with no address(0) check (invalid signature returns the zero address; require signer != address(0))",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-037: ecrecover signature accepted with no nonce and no
+    # deadline/expiry anywhere in the file -- the same signed payload
+    # can be replayed indefinitely (and across deployments sharing
+    # the signer). Distinct from EBG-007 (s-malleability) and
+    # EBG-036 (zero-address). (Validation-skip class, serde_json
+    # RUSTSEC-2026-0649, Dec 2026.)
+    m = re.search(r"ecrecover\s*\(", text)
+    if m and "nonce" not in text.lower() and "deadline" not in text.lower() and "expiry" not in text.lower():
+        findings.append(Finding(
+            rule_id="EBG-037", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="ecrecover signature accepted with no nonce or deadline (replayable indefinitely; bind a per-signer nonce and expiry into the signed hash)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
