@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.23.0)
+# evm-bounty-guard detector rules (v1.24.0)
 
-37 detectors are implemented in `evm_guard.py` (EBG-001–EBG-037), each with a
+38 detectors are implemented in `evm_guard.py` (EBG-001–EBG-038), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -45,6 +45,7 @@ are not counted in the detector total.
 - **EBG-035** — `set*Uri/set*Url/set*Image(string)` storing a user-controlled metadata URI with no scheme check. A `javascript:` or `data:text/html` value executes in renderers; allowlist `ipfs://` / `https://` prefixes (URI-scheme XSS class, ammonia RUSTSEC-2026-0716, Dec 2026).
 - **EBG-036** — `address signer = ecrecover(...)` trusted with no `address(0)` check. Invalid signatures return the zero address; require `signer != address(0)` before ownership/allowlist comparisons (unchecked-null-return class, tao RUSTSEC-2026-0717, Dec 2026). Distinct from EBG-007 s-malleability.
 - **EBG-037** — `ecrecover(...)` accepted with no nonce and no deadline/expiry anywhere in the file. The signed payload is replayable indefinitely; bind a per-signer nonce and expiry into the hash (validation-skip class, serde_json RUSTSEC-2026-0649, Dec 2026). Distinct from EBG-007/EBG-036.
+- **EBG-038** — `tx.origin == owner` (or admin/governance) authorization. `tx.origin` is the EOA that started the transaction, so a malicious contract the owner interacts with can relay the call and pass; authorize on `msg.sender`. Distinct from EBG-006 (identity-validation class, url RUSTSEC-2026-0592, Dec 2026).
 
 ## Future work (not implemented)
 

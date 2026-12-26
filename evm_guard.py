@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.23.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.24.0: Static security scanner for Solidity smart contracts.
 
-37 implemented detectors (EBG-001..EBG-037). Every detector has a
+38 implemented detectors (EBG-001..EBG-038). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -591,6 +591,21 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             rule_id="EBG-037", severity="HIGH", file=str(path),
             line=text.count("\n", 0, m.start()) + 1,
             title="ecrecover signature accepted with no nonce or deadline (replayable indefinitely; bind a per-signer nonce and expiry into the signed hash)",
+            snippet=m.group(0).strip()[:120]))
+    # EBG-038: tx.origin compared against an owner/admin identity
+    # for authorization. tx.origin is the EOA that started the
+    # transaction, so any contract the owner is tricked into calling
+    # can relay the call and pass the check (phishing relay).
+    # Distinct from EBG-006 (tx.origin == msg.sender EIP-7702 guard).
+    # (Identity-validation class, url RUSTSEC-2026-0592 origin
+    # parsing, Dec 2026.)
+    m = re.search(r"tx\.origin\s*==\s*(owner|admin|_owner|governance|authority)\b"
+                  r"|\b(owner|admin|_owner|governance|authority)\s*==\s*tx\.origin", text)
+    if m:
+        findings.append(Finding(
+            rule_id="EBG-038", severity="HIGH", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="tx.origin used for owner/admin authorization (phishing-relay: any contract the owner calls can pass; authorize on msg.sender instead)",
             snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
