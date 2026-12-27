@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.24.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.25.0: Static security scanner for Solidity smart contracts.
 
-38 implemented detectors (EBG-001..EBG-038). Every detector has a
+39 implemented detectors (EBG-001..EBG-039). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -607,6 +607,30 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             line=text.count("\n", 0, m.start()) + 1,
             title="tx.origin used for owner/admin authorization (phishing-relay: any contract the owner calls can pass; authorize on msg.sender instead)",
             snippet=m.group(0).strip()[:120]))
+    # EBG-039: push-payment loop where one failing recipient reverts
+    # the whole batch (require(success) on a value call inside a for
+    # loop). A single recipient whose fallback reverts / runs out of
+    # gas blocks payment to everyone - one bad message cuts off the
+    # whole channel. Use pull payments, or record a credit and
+    # continue on failure. (Single-message DoS class, zbus
+    # RUSTSEC-2026-0724 unknown-header-field disconnect, Dec 2026.)
+    m = None
+    for lm in re.finditer(r"for\s*\([^)]*\)\s*\{", text):
+        depth, i = 1, lm.end()
+        while i < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[i], 0); i += 1
+        body = text[lm.end():i - 1]
+        if ".call{value:" in body.replace(" ", ""):
+            rm = re.search(r"require\s*\(\s*(success|ok|sent)\b", body)
+            if rm:
+                m = rm; m_start = lm.end() + rm.start(); break
+    if m:
+        if True:
+            findings.append(Finding(
+                rule_id="EBG-039", severity="MEDIUM", file=str(path),
+                line=text.count("\n", 0, m_start) + 1,
+                title="Push-payment loop reverts whole batch on one failing recipient (single bad fallback DoSes everyone; use pull payments or credit-and-continue)",
+                snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):

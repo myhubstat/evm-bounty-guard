@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.24.0)
+# evm-bounty-guard detector rules (v1.25.0)
 
-38 detectors are implemented in `evm_guard.py` (EBG-001–EBG-038), each with a
+39 detectors are implemented in `evm_guard.py` (EBG-001–EBG-039), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -46,6 +46,7 @@ are not counted in the detector total.
 - **EBG-036** — `address signer = ecrecover(...)` trusted with no `address(0)` check. Invalid signatures return the zero address; require `signer != address(0)` before ownership/allowlist comparisons (unchecked-null-return class, tao RUSTSEC-2026-0717, Dec 2026). Distinct from EBG-007 s-malleability.
 - **EBG-037** — `ecrecover(...)` accepted with no nonce and no deadline/expiry anywhere in the file. The signed payload is replayable indefinitely; bind a per-signer nonce and expiry into the hash (validation-skip class, serde_json RUSTSEC-2026-0649, Dec 2026). Distinct from EBG-007/EBG-036.
 - **EBG-038** — `tx.origin == owner` (or admin/governance) authorization. `tx.origin` is the EOA that started the transaction, so a malicious contract the owner interacts with can relay the call and pass; authorize on `msg.sender`. Distinct from EBG-006 (identity-validation class, url RUSTSEC-2026-0592, Dec 2026).
+- **EBG-039** — push-payment loop that `require(success)`s each value call. One recipient whose fallback reverts (or griefs gas) reverts the whole batch, so nobody after them is paid and retries hit the same wall; use pull payments, or record a credit and continue on failure (single-message DoS class, zbus RUSTSEC-2026-0724, Dec 2026).
 
 ## Future work (not implemented)
 

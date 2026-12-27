@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.24.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.25.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 38 implemented
+## 🔍 Built-in Vulnerability Detectors — 39 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -55,6 +55,7 @@ finding as a lead to verify by hand.
 | `EBG-036` | **High** | `ecrecover` result assigned and trusted with no `address(0)` check — an invalid signature returns the zero address (the EVM null return) and can pass ownership/allowlist logic; require `signer != address(0)` (unchecked-null-return class, tao RUSTSEC-2026-0717, Dec 2026) |
 | `EBG-037` | **High** | `ecrecover` signature accepted with no nonce and no deadline/expiry in the file — the same signed payload replays indefinitely; bind a per-signer nonce and expiry into the signed hash (validation-skip class, serde_json RUSTSEC-2026-0649, Dec 2026) |
 | `EBG-038` | **High** | `tx.origin == owner` authorization — any contract the owner is tricked into calling can relay and pass (phishing relay); authorize on `msg.sender` (identity-validation class, url RUSTSEC-2026-0592 origin parsing, Dec 2026) |
+| `EBG-039` | **Medium** | Push-payment loop with `require(success)` on a value call — one recipient whose fallback reverts blocks payment to everyone; use pull payments or credit-and-continue (single-message DoS class, zbus RUSTSEC-2026-0724, Dec 2026) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.
