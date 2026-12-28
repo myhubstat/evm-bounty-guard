@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.25.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.26.0: Static security scanner for Solidity smart contracts.
 
-39 implemented detectors (EBG-001..EBG-039). Every detector has a
+40 implemented detectors (EBG-001..EBG-040). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -631,6 +631,21 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 line=text.count("\n", 0, m_start) + 1,
                 title="Push-payment loop reverts whole batch on one failing recipient (single bad fallback DoSes everyone; use pull payments or credit-and-continue)",
                 snippet=m.group(0).strip()[:120]))
+    # EBG-040: exact-length calldata / message check
+    # (require(msg.data.length == N), data.length != N revert). A peer
+    # that appends a new field - the forward-compatible way message
+    # formats evolve - is rejected outright, so one upgraded sender
+    # cuts the channel off instead of the unknown trailing field being
+    # ignored. Check a minimum length and ignore trailing data.
+    # (Unknown-field strictness DoS class, zbus RUSTSEC-2026-0724
+    # unknown-header-field disconnect, patched 5.19.1/6.9.0, Dec 2026.)
+    m = re.search(r"\b(?:msg\.data|calldata|data|message|payload)\.length\s*(?:==|!=)\s*[1-9]\d*", text)
+    if m:
+        findings.append(Finding(
+            rule_id="EBG-040", severity="MEDIUM", file=str(path),
+            line=text.count("\n", 0, m.start()) + 1,
+            title="Exact-length calldata/message check rejects appended fields (unknown trailing field should be ignored, not cut the channel; check minimum length instead)",
+            snippet=m.group(0).strip()[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
