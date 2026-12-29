@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.26.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.27.0: Static security scanner for Solidity smart contracts.
 
-40 implemented detectors (EBG-001..EBG-040). Every detector has a
+41 implemented detectors (EBG-001..EBG-041). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -646,6 +646,30 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
             line=text.count("\n", 0, m.start()) + 1,
             title="Exact-length calldata/message check rejects appended fields (unknown trailing field should be ignored, not cut the channel; check minimum length instead)",
             snippet=m.group(0).strip()[:120]))
+    # EBG-041: CRLF header injection - a bare variable spliced into an
+    # HTTP header / response string built with string.concat or
+    # abi.encodePacked around a "\r\n" literal (CCIP-Read gateway /
+    # offchain response builders). A value containing CR/LF breaks out
+    # of its header and injects attacker-chosen headers or splits the
+    # response. Reject/escape CR and LF in the value first. Values
+    # passed through an escape/sanitize helper do not fire.
+    # (Header-injection class, tiny_http RUSTSEC-2026-0729/-0730,
+    # patched 0.12.2, Dec 2026.)
+    if not re.search(r"\b(?:escape|sanitize)\w*\s*\(", text):
+        for m in re.finditer(
+                r"(?:abi\.encodePacked|string\.concat)\s*\(([^;]*?)\)\s*\)?\s*;",
+                text, re.S):
+            args = m.group(1)
+            if "\\r\\n" not in args:
+                continue
+            parts = [q.strip() for q in args.split(",")]
+            if any(re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+|\[[^\]]*\])?", q)
+                   for q in parts):
+                findings.append(Finding(
+                    rule_id="EBG-041", severity="MEDIUM", file=str(path),
+                    line=text.count("\n", 0, m.start()) + 1,
+                    title="unescaped variable spliced into HTTP header/response string (CR/LF in value injects headers / splits response -- reject or escape CR/LF first)",
+                    snippet=m.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
