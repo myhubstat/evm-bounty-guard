@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.27.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.28.0: Static security scanner for Solidity smart contracts.
 
-41 implemented detectors (EBG-001..EBG-041). Every detector has a
+42 implemented detectors (EBG-001..EBG-042). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -670,6 +670,24 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                     line=text.count("\n", 0, m.start()) + 1,
                     title="unescaped variable spliced into HTTP header/response string (CR/LF in value injects headers / splits response -- reject or escape CR/LF first)",
                     snippet=m.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-042: memory allocation sized by an untrusted length with no
+    # cap -- `new bytes(n)` / `new T[](n)` where n is a bare variable
+    # and the file has no `require(n <= CAP)` style bound. A huge n
+    # forces a memory-expansion blowup (quadratic memory cost) or an
+    # out-of-gas revert from a tiny input: small untrusted data
+    # amplifying into huge memory. Cap the length before allocating.
+    # (Untrusted-data memory-amplification class, zvariant
+    # RUSTSEC-2026-0741 / zbus RUSTSEC-2026-0740, patched zvariant
+    # 5.15.2 / zbus 5.19.2+6.10.0, Dec 2026.)
+    if not re.search(r"require\s*\([^;]*<=", text):
+        for m in re.finditer(
+                r"new\s+(?:bytes|[A-Za-z_]\w*\[\])\s*\(\s*([A-Za-z_]\w*)\s*\)",
+                text):
+            findings.append(Finding(
+                rule_id="EBG-042", severity="MEDIUM", file=str(path),
+                line=text.count("\n", 0, m.start()) + 1,
+                title="memory allocation sized by uncapped untrusted length (new bytes(n)/new T[](n) with no require(n <= cap) -- tiny input amplifies into huge memory / OOG; cap length first)",
+                snippet=m.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
         if trigger.search(text) and not guard.search(text):
