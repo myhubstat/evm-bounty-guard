@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.28.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.29.0: Static security scanner for Solidity smart contracts.
 
-42 implemented detectors (EBG-001..EBG-042). Every detector has a
+43 implemented detectors (EBG-001..EBG-043). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -687,6 +687,24 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 rule_id="EBG-042", severity="MEDIUM", file=str(path),
                 line=text.count("\n", 0, m.start()) + 1,
                 title="memory allocation sized by uncapped untrusted length (new bytes(n)/new T[](n) with no require(n <= cap) -- tiny input amplifies into huge memory / OOG; cap length first)",
+                snippet=m.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-043: string/bytes concatenation inside a loop with no
+    # length cap -- `acc = string.concat(acc, part)` /
+    # `abi.encodePacked(acc, ...)` in a for/while body copies the
+    # whole accumulator every iteration (quadratic memory/gas), so
+    # many small untrusted parts exhaust memory during rendering /
+    # metadata building. Pre-size one buffer or cap total length.
+    # (Named-string memory-exhaustion class, fulgur
+    # RUSTSEC-2026-0747, Dec 2026.)
+    if not re.search(r"require\s*\([^;]*length\s*<=", text):
+        for m in re.finditer(
+                r"\b(?:for|while)\s*\([^)]*\)\s*\{[^}]*?"
+                r"(?:string\.concat|bytes\.concat|abi\.encodePacked)\s*\(",
+                text, re.S):
+            findings.append(Finding(
+                rule_id="EBG-043", severity="MEDIUM", file=str(path),
+                line=text.count("\n", 0, m.start()) + 1,
+                title="string/bytes concatenation inside a loop with no total-length cap (accumulator copied every iteration -- quadratic memory/gas, many small parts exhaust memory; pre-size a buffer or cap length)",
                 snippet=m.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:

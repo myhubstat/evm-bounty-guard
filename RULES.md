@@ -1,6 +1,6 @@
-# evm-bounty-guard detector rules (v1.28.0)
+# evm-bounty-guard detector rules (v1.29.0)
 
-42 detectors are implemented in `evm_guard.py` (EBG-001–EBG-042), each with a
+43 detectors are implemented in `evm_guard.py` (EBG-001–EBG-043), each with a
 vulnerable and a fixed fixture in `tests/fixtures/`. The 14 entries marked
 "FUTURE" below are one-line ideas only — no pattern, no code, no test — and
 are not counted in the detector total.
@@ -50,6 +50,7 @@ are not counted in the detector total.
 - **EBG-040** — exact-length calldata/message check (`data.length == N` / `!= N` revert). Message formats evolve by appending fields; demanding an exact length rejects every message from an upgraded sender and cuts the channel off, where the unknown trailing field should be ignored. Check a minimum length and decode only the known prefix (unknown-field strictness DoS class, zbus RUSTSEC-2026-0724, Dec 2026).
 - **EBG-041** — unescaped variable spliced into an HTTP header/response string built around a `\r\n` literal (CCIP-Read gateway / offchain response builders). A value containing CR/LF breaks out of its header and injects attacker-chosen headers or splits the response; reject or escape CR/LF before splicing (header-injection class, tiny_http RUSTSEC-2026-0729/-0730, Dec 2026).
 - **EBG-042** — memory allocation sized by an uncapped untrusted length (`new bytes(n)` / `new T[](n)` with no `require(n <= cap)`). A huge n forces quadratic memory-expansion cost or an out-of-gas revert from a tiny input; cap the length before allocating (untrusted-data memory-amplification class, zvariant RUSTSEC-2026-0741 / zbus RUSTSEC-2026-0740, Dec 2026).
+- **EBG-043** — string/bytes concatenation inside a loop (`string.concat` / `bytes.concat` / `abi.encodePacked` in a for/while body) with no total-length cap. The accumulator is recopied every iteration, so many small untrusted parts exhaust memory/gas quadratically during rendering or metadata building; pre-size one buffer or cap the total length (named-string memory-exhaustion class, fulgur RUSTSEC-2026-0747, Dec 2026).
 
 ## Future work (not implemented)
 
