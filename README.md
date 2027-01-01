@@ -2,10 +2,10 @@
 
 **Zero-dependency static security analyzer for EVM & Solidity smart contracts** — purpose-built for auditing DeFi pools, ERC-20/ERC-223 token bridges, `CREATE2` deterministic factories, and custodial routers.
 
-[![Release](https://img.shields.io/badge/release-v1.29.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
+[![Release](https://img.shields.io/badge/release-v1.30.0-brightgreen)](https://github.com/myhubstat/evm-bounty-guard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🔍 Built-in Vulnerability Detectors — 43 implemented
+## 🔍 Built-in Vulnerability Detectors — 44 implemented
 
 Every detector has a vulnerable and a fixed fixture under `tests/fixtures/`
 and is covered by `tests/test_evm_guard.py` (`python3 -m unittest discover -s tests`).
@@ -60,6 +60,7 @@ finding as a lead to verify by hand.
 | `EBG-041` | **Medium** | Unescaped variable spliced into an HTTP header/response string (`string.concat("...\\r\\nLocation: ", target)`) — CR/LF in the value injects headers / splits the response; reject or escape CR/LF first (header-injection class, tiny_http RUSTSEC-2026-0729/-0730, Dec 2026) |
 | `EBG-042` | **Medium** | Memory allocation sized by an uncapped untrusted length (`new bytes(n)` / `new T[](n)`, no `require(n <= cap)`) — tiny input amplifies into huge memory / out-of-gas; cap the length first (untrusted-data memory-amplification class, zvariant RUSTSEC-2026-0741 / zbus RUSTSEC-2026-0740, Dec 2026) |
 | `EBG-043` | **Medium** | String/bytes concatenation inside a loop with no total-length cap (accumulator recopied every iteration — quadratic memory/gas, many small parts exhaust memory; pre-size a buffer or cap length) (named-string memory-exhaustion class, fulgur RUSTSEC-2026-0747, Dec 2026) |
+| `EBG-044` | **Medium** | Reentrancy lock released only inside the success branch of an external call (`if (ok) { locked = false; }`) — one failed callee leaves it locked forever and guarded functions deadlock permanently; unlock unconditionally before checking the result (lock-held-while-waiting deadlock class, zbus RUSTSEC-2026-0752, Jan 2027) |
 
 `RULES.md` documents 14 further rule ideas (EVM-009/010/011/013/014/016/018/
 019/021/022/024/025/028/029) as **future work — not implemented, not counted**.

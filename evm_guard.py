@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""evm-bounty-guard v1.29.0: Static security scanner for Solidity smart contracts.
+"""evm-bounty-guard v1.30.0: Static security scanner for Solidity smart contracts.
 
-43 implemented detectors (EBG-001..EBG-043). Every detector has a
+44 implemented detectors (EBG-001..EBG-044). Every detector has a
 vulnerable and a fixed fixture under tests/fixtures/ and is covered by
 tests/test_evm_guard.py. Detectors are regex / file-level heuristics, not
 an AST analysis -- findings are leads to verify by hand, and each title
@@ -705,6 +705,24 @@ def scan_file(path: pathlib.Path) -> list[Finding]:
                 rule_id="EBG-043", severity="MEDIUM", file=str(path),
                 line=text.count("\n", 0, m.start()) + 1,
                 title="string/bytes concatenation inside a loop with no total-length cap (accumulator copied every iteration -- quadratic memory/gas, many small parts exhaust memory; pre-size a buffer or cap length)",
+                snippet=m.group(0).strip().replace("\n", " ")[:120]))
+    # EBG-044: reentrancy lock released only on the success branch
+    # of an external call -- `locked = true; target.call(...);
+    # if (ok) { locked = false; }` -- one failed/reverting callee
+    # leaves the lock set forever and every guarded function
+    # deadlocks permanently. Release the lock unconditionally
+    # before checking the result. (Lock-held-while-waiting deadlock
+    # class, zbus RUSTSEC-2026-0752, Jan 2027.)
+    for m in re.finditer(
+            r"\b(locked|_locked|entered|_entered)\s*=\s*true\s*;"
+            r"[^}]*?\.call\s*(?:\{[^}]*\})?\s*\([^;]*;"
+            r"[^}]*?\bif\s*\([^)]*\)\s*\{[^}]*?\1\s*=\s*false\s*;",
+            text, re.S):
+        if len(re.findall(r"\b" + m.group(1) + r"\s*=\s*false\b", text)) == 1:
+            findings.append(Finding(
+                rule_id="EBG-044", severity="MEDIUM", file=str(path),
+                line=text.count("\n", 0, m.start()) + 1,
+                title="reentrancy lock released only inside the success branch of an external call (one failed callee leaves it locked forever -- guarded functions deadlock permanently; unlock unconditionally before checking the result)",
                 snippet=m.group(0).strip().replace("\n", " ")[:120]))
     # File-level detectors.
     for rule_id, sev, title, trigger, guard, anchor in FILE_RULES:
